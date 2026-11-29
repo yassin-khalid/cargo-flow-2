@@ -27,12 +27,13 @@ public record ShipmentTrackingEventDto(
 public sealed record ShipmentTrackingEventRequestDto
 {
     [Required]
-    [MaxLength(25, ErrorMessage = "Description must have 25 characters maximum")]
+    [MaxLength(250, ErrorMessage = "Description must have 250 characters maximum")]
     [JsonPropertyName("description")]
     [JsonRequired]
     public required string Description { get; init; }
 
     [JsonPropertyName("location")]
+    [MaxLength(250, ErrorMessage = "Location must have 250 characters maximum")]
     public string? Location { get; init; }
 
     [JsonPropertyName("latitude")]

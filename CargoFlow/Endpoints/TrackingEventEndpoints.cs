@@ -87,7 +87,7 @@ public static class TrackingEventEndpoints
 
         return TypedResults.CreatedAtRoute(
             routeName: "GetShipmentTrackingEventById",
-            routeValues: new { ShipmentId = shipmentId, TrackingEventId = trackingEvent.Id },
+            routeValues: new { shipmentId, id = trackingEvent.Id },
             value: trackingEvent
         );
     }
@@ -206,49 +206,77 @@ public static class TrackingEventEndpoints
             );
         }
 
-        var awardedOffer = shipment.Offers.FirstOrDefault(o => o.HasWon);
+        // var awardedOffer = shipment.Offers.FirstOrDefault(o => o.HasWon);
         var userType = user.FindFirst("user_type")?.Value;
 
-        return userType switch
+        if (userType is null)
         {
-            "Customer" when shipment.CustomerId != userId => TypedResults.Problem(
-                statusCode: StatusCodes.Status403Forbidden,
-                title: "Unauthorized access",
-                detail: $"You're not authorized to get tracking events of shipment #{shipmentId}, it belongs to another user"
-            ),
-            "Company" when awardedOffer is null || awardedOffer.CompanyId != userId =>
-                TypedResults.Problem(
-                    statusCode: StatusCodes.Status403Forbidden,
-                    title: "Unauthorized Access",
-                    detail: $"You're not authorized to create event in shipment #{shipmentId}"
-                ),
-            null => TypedResults.Problem(
+            return TypedResults.Problem(
                 statusCode: StatusCodes.Status401Unauthorized,
                 title: "User Type Not Found",
                 detail: "Couldn't detect authenticated user type"
-            ),
-            "Customer" or "Company" => TypedResults.Ok(
-                shipment
-                    .ShipmentTrackingEvents.Where(e => e.Id == id)
-                    .Select(s => new ShipmentTrackingEventDto(
-                        s.Id,
-                        s.ShipmentId,
-                        s.EventType,
-                        s.Description,
-                        s.Location,
-                        s.Latitude,
-                        s.Longitude,
-                        s.OccurredAtUtc,
-                        s.CreatedAtUtc,
-                        s.CreatedByUserId
-                    ))
-                    .FirstOrDefault()
-            ),
-            _ => TypedResults.Problem(
+            );
+        }
+
+        if (userType is not "Customer" and not "Company")
+        {
+            return TypedResults.Problem(
                 statusCode: StatusCodes.Status403Forbidden,
                 title: "Invalid User Type",
                 detail: "User type is not recognized"
-            ),
-        };
+            );
+        }
+
+        if (userType is "Customer")
+        {
+            if (shipment.CustomerId != userId)
+            {
+                return TypedResults.Problem(
+                    statusCode: StatusCodes.Status403Forbidden,
+                    title: "Unauthorized access",
+                    detail: $"You're not authorized to get tracking events of shipment #{shipmentId}, it belongs to another user"
+                );
+            }
+        }
+
+        if (userType is "Company")
+        {
+            var awardedOffer = shipment.Offers.FirstOrDefault(o => o.HasWon);
+            if (awardedOffer is null || awardedOffer.CompanyId != userId)
+            {
+                return TypedResults.Problem(
+                    statusCode: StatusCodes.Status403Forbidden,
+                    title: "Unauthorized Access",
+                    detail: $"You're not authorized to create event in shipment #{shipmentId}"
+                );
+            }
+        }
+
+        var shipmentTrackingEvent = shipment
+            .ShipmentTrackingEvents.Where(e => e.Id == id)
+            .Select(s => new ShipmentTrackingEventDto(
+                s.Id,
+                s.ShipmentId,
+                s.EventType,
+                s.Description,
+                s.Location,
+                s.Latitude,
+                s.Longitude,
+                s.OccurredAtUtc,
+                s.CreatedAtUtc,
+                s.CreatedByUserId
+            ))
+            .FirstOrDefault();
+
+        if (shipmentTrackingEvent is null)
+        {
+            return TypedResults.Problem(
+                statusCode: StatusCodes.Status404NotFound,
+                title: "Shipment tracking event not found",
+                detail: $"shipment tracking event #{id} of shipment #{shipmentId} does not exist"
+            );
+        }
+
+        return TypedResults.Ok(shipmentTrackingEvent);
     }
 }
