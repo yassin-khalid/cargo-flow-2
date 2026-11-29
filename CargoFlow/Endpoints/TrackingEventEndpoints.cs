@@ -23,7 +23,7 @@ public static class TrackingEventEndpoints
     }
 
     private static async Task<
-        Results<CreatedAtRoute<ShipmentTrackingEvent>, ProblemHttpResult>
+        Results<CreatedAtRoute<ShipmentTrackingEventDto>, ProblemHttpResult>
     > CreateTrackingEvent(
         CargoFlowDbContext db,
         ShipmentTrackingEventRequestDto request,
@@ -88,7 +88,18 @@ public static class TrackingEventEndpoints
         return TypedResults.CreatedAtRoute(
             routeName: "GetShipmentTrackingEventById",
             routeValues: new { shipmentId, id = trackingEvent.Id },
-            value: trackingEvent
+            value: new ShipmentTrackingEventDto(
+                trackingEvent.Id,
+                trackingEvent.ShipmentId,
+                trackingEvent.EventType,
+                trackingEvent.Description,
+                trackingEvent.Location,
+                trackingEvent.Latitude,
+                trackingEvent.Longitude,
+                trackingEvent.OccurredAtUtc,
+                trackingEvent.CreatedAtUtc,
+                trackingEvent.CreatedByUserId
+            )
         );
     }
 
