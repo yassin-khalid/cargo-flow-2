@@ -206,7 +206,6 @@ public static class TrackingEventEndpoints
 
         var shipment = await db
             .Shipments.Include(s => s.Offers)
-            .Include(s => s.ShipmentTrackingEvents)
             .FirstOrDefaultAsync(s => s.Id == shipmentId);
         if (shipment is null)
         {
@@ -217,7 +216,6 @@ public static class TrackingEventEndpoints
             );
         }
 
-        // var awardedOffer = shipment.Offers.FirstOrDefault(o => o.HasWon);
         var userType = user.FindFirst("user_type")?.Value;
 
         if (userType is null)
@@ -263,8 +261,8 @@ public static class TrackingEventEndpoints
             }
         }
 
-        var shipmentTrackingEvent = shipment
-            .ShipmentTrackingEvents.Where(e => e.Id == id)
+        var shipmentTrackingEvent = await db
+            .ShipmentTrackingEvents.Where(e => e.Id == id && e.ShipmentId == shipmentId)
             .Select(s => new ShipmentTrackingEventDto(
                 s.Id,
                 s.ShipmentId,
@@ -277,7 +275,7 @@ public static class TrackingEventEndpoints
                 s.CreatedAtUtc,
                 s.CreatedByUserId
             ))
-            .FirstOrDefault();
+            .FirstOrDefaultAsync();
 
         if (shipmentTrackingEvent is null)
         {
