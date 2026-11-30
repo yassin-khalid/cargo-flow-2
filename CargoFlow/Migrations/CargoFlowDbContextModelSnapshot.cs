@@ -311,8 +311,19 @@ namespace CargoFlow.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<int?>("AssignedCompanyId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
                     b.Property<int>("CustomerId")
                         .HasColumnType("int");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(250)
+                        .HasColumnType("nvarchar(250)");
 
                     b.Property<int>("DestinationId")
                         .HasColumnType("int");
@@ -329,6 +340,9 @@ namespace CargoFlow.Migrations
                     b.Property<int>("ShipmentStatusId")
                         .HasColumnType("int");
 
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
                     b.Property<decimal>("Weight")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
@@ -337,6 +351,8 @@ namespace CargoFlow.Migrations
                         .HasColumnType("int");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("AssignedCompanyId");
 
                     b.HasIndex("CustomerId");
 
@@ -913,6 +929,11 @@ namespace CargoFlow.Migrations
 
             modelBuilder.Entity("CargoFlow.Domain.Shipment", b =>
                 {
+                    b.HasOne("CargoFlow.Domain.Company", "AssignedCompany")
+                        .WithMany("WinningShipments")
+                        .HasForeignKey("AssignedCompanyId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
                     b.HasOne("CargoFlow.Domain.Customer", "Customer")
                         .WithMany("Shipments")
                         .HasForeignKey("CustomerId")
@@ -942,6 +963,8 @@ namespace CargoFlow.Migrations
                         .HasForeignKey("WeightTypeId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("AssignedCompany");
 
                     b.Navigation("Customer");
 
@@ -1150,6 +1173,8 @@ namespace CargoFlow.Migrations
                     b.Navigation("Offers");
 
                     b.Navigation("Vehicles");
+
+                    b.Navigation("WinningShipments");
                 });
 
             modelBuilder.Entity("CargoFlow.Domain.Customer", b =>

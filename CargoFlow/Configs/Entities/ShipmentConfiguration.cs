@@ -8,13 +8,17 @@ public class ShipmentConfiguration : IEntityTypeConfiguration<Shipment>
 {
     public void Configure(EntityTypeBuilder<Shipment> builder)
     {
-
-        builder
-            .Property(s => s.Weight)
-            .HasPrecision(18, 2)
-            .IsRequired();
+        builder.Property(s => s.Weight).HasPrecision(18, 2).IsRequired();
 
         builder.ToTable(s => s.HasCheckConstraint("Ck_Shipment_Weight_Min", "[Weight] > 0"));
+
+        builder.Property(s => s.Description).HasMaxLength(250);
+
+        builder
+            .HasOne(s => s.AssignedCompany)
+            .WithMany(c => c.WinningShipments)
+            .HasForeignKey(s => s.AssignedCompanyId)
+            .OnDelete(DeleteBehavior.NoAction);
 
         builder
             .HasOne(s => s.Customer)
@@ -45,6 +49,5 @@ public class ShipmentConfiguration : IEntityTypeConfiguration<Shipment>
             .WithMany(t => t.Shipments)
             .HasForeignKey(s => s.ShipmentStatusId)
             .OnDelete(DeleteBehavior.Restrict);
-
     }
 }
