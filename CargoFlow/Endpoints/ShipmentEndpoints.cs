@@ -99,7 +99,10 @@ public static class ShipmentEndpoints
                 s.DestinationId,
                 s.Weight,
                 s.WeightTypeId,
-                s.ShipmentStatusId
+                s.ShipmentStatusId,
+                s.Description,
+                s.ShipmentStatus.Name.ToString(),
+                s.CreatedAt
             ))
             .ToListAsync();
 
@@ -121,7 +124,10 @@ public static class ShipmentEndpoints
                 s.DestinationId,
                 s.Weight,
                 s.WeightTypeId,
-                s.ShipmentStatusId
+                s.ShipmentStatusId,
+                s.Description,
+                s.ShipmentStatus.Name.ToString(),
+                s.CreatedAt
             ))
             .FirstOrDefaultAsync() switch
         {
@@ -249,7 +255,10 @@ public static class ShipmentEndpoints
                 shipment.DestinationId,
                 shipment.Weight,
                 shipment.WeightTypeId,
-                shipment.ShipmentStatusId
+                shipment.ShipmentStatusId,
+                shipment.Description,
+                shipment.ShipmentStatus.Name.ToString(),
+                shipment.CreatedAt
             ),
             routeName: EndpointRouteNames.GetShipmentByIdRoute,
             routeValues: new { id = shipment.Id }
@@ -759,7 +768,10 @@ public static class ShipmentEndpoints
                 s.DestinationId,
                 s.Weight,
                 s.WeightTypeId,
-                s.ShipmentStatusId
+                s.ShipmentStatusId,
+                s.Description,
+                s.ShipmentStatus.Name.ToString(),
+                s.CreatedAt
             ))
             .ToArrayAsync(cancellationToken);
 
@@ -782,7 +794,7 @@ public static class ShipmentEndpoints
     {
         IOrderedQueryable<Shipment> ordered =
             sortFields.Length == 0
-                ? query.OrderBy(s => s.CreatedAt)
+                ? query.OrderByDescending(s => s.CreatedAt)
                 : ApplyRequestedSorts(query, sortFields, sortDirection);
         return ordered.ThenBy(o => o.Id);
     }

@@ -1,9 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Serialization;
-using CargoFlow.Domain;
 using CargoFlow.Domain.Enums;
-using CargoFlow.Helpers.Attributes.ValidationAttributes;
 using Microsoft.AspNetCore.Mvc;
 
 namespace CargoFlow.Dtos;
@@ -27,7 +25,10 @@ public record ShipmentDto(
     [property: JsonPropertyName("destination_id")] int DestinationId,
     [property: JsonPropertyName("weight")] decimal Weight,
     [property: JsonPropertyName("weight_type_id")] int WeightTypeId,
-    [property: JsonPropertyName("shipment_status_id")] int ShipmentStatusId
+    [property: JsonPropertyName("shipment_status_id")] int ShipmentStatusId,
+    [property: JsonPropertyName("description")] string Description,
+    [property: JsonPropertyName("shipment_status_name")] string ShipmentStatusName,
+    [property: JsonPropertyName("created_at")] DateTimeOffset CreatedAt
 );
 
 public record PaginatedShipmentsDto(
