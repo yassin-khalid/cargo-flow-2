@@ -27,7 +27,7 @@ public static class ShipmentEndpoints
         group.MapPost("/{id:int}/deliver", DeliverShipment);
         group.MapPatch("/{id:int}/status", TransitionShipmentStatus);
         group.MapGet("/{id:int}/status-history", GetShipmentStatusHistory);
-        group.MapGet("/shipments/search", SearchShipments);
+        group.MapGet("/search", SearchShipments).AddEndpointFilter<ShipmentSearchFilter>();
         return group;
     }
 
@@ -137,7 +137,8 @@ public static class ShipmentEndpoints
         CreateShipmentRequestDto dto,
         IReferenceData referenceData,
         IRecipientsReferenceData recipientsReferenceData,
-        ClaimsPrincipal user
+        ClaimsPrincipal user,
+        TimeProvider timeProvider
     )
     {
         // var isCustomerExists = await db.Customers.AnyAsync(c => c.Id == dto.CustomerId);
@@ -189,6 +190,7 @@ public static class ShipmentEndpoints
             WeightTypeId = dto.WeightTypeId,
             ShipmentStatusId = draftShipmentId,
             Weight = dto.Weight,
+            CreatedAt = timeProvider.GetUtcNow(),
             ShipmentStatusHistories =
             [
                 new ShipmentStatusHistory()
@@ -647,7 +649,7 @@ public static class ShipmentEndpoints
     }
 
     private static async Task<
-        Results<Ok<PaginatedResult<Shipment>>, ProblemHttpResult>
+        Results<Ok<PaginatedResult<ShipmentDto>>, ProblemHttpResult>
     > SearchShipments(
         [AsParameters] ShipmentSearchRequestDto query,
         CargoFlowDbContext db,
@@ -694,14 +696,14 @@ public static class ShipmentEndpoints
                 .Shipments.Where(s => s.CustomerId == userId)
                 .AsNoTracking(),
             RecipientType.Company => db
-                .Shipments.Where(s => s.AssignedCompanyId == userId)
+                .Shipments.Where(s => s.ShipmentStatus.Name == ShipmentStatusName.OpenForOffers)
                 .AsNoTracking(),
             _ => throw new UnreachableException($"Unhandled user type {userType}"),
         };
 
         var sortFields =
             query.SortBy?.Select(s => s.Value).ToArray() ?? [ShipmentSearchSortField.CreatedAt];
-        var sortDirection = query.SortDirection?.Value ?? ShipmentSearchSortDirection.Ascending;
+        var sortDirection = query.SortDirection?.Value ?? ShipmentSearchSortDirection.Descending;
         var status = query.Status?.Value;
 
         shipments = ApplySorting(shipments, sortFields, sortDirection);
@@ -740,7 +742,7 @@ public static class ShipmentEndpoints
         if (!string.IsNullOrWhiteSpace(query.Keyword))
         {
             shipments = shipments.Where(s =>
-                s.Description.Contains(query.Keyword, StringComparison.OrdinalIgnoreCase)
+                EF.Functions.Like(s.Description, $"%{query.Keyword}%")
             );
         }
 
@@ -749,10 +751,26 @@ public static class ShipmentEndpoints
         var totalPages = (int)Math.Ceiling((double)totalCount / query.PageSize);
         shipments = shipments.Skip((int)skip).Take(query.PageSize);
 
-        var items = await shipments.ToArrayAsync(cancellationToken);
+        var items = await shipments
+            .Select(s => new ShipmentDto(
+                s.Id,
+                s.CustomerId,
+                s.PickupId,
+                s.DestinationId,
+                s.Weight,
+                s.WeightTypeId,
+                s.ShipmentStatusId
+            ))
+            .ToArrayAsync(cancellationToken);
 
         return TypedResults.Ok(
-            new PaginatedResult<Shipment>(items, query.Page, query.PageSize, totalCount, totalPages)
+            new PaginatedResult<ShipmentDto>(
+                items,
+                query.Page,
+                query.PageSize,
+                totalCount,
+                totalPages
+            )
         );
     }
 
