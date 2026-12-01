@@ -197,6 +197,7 @@ public static class ShipmentEndpoints
             ShipmentStatusId = draftShipmentId,
             Weight = dto.Weight,
             CreatedAt = timeProvider.GetUtcNow(),
+            Description = dto.Description,
             ShipmentStatusHistories =
             [
                 new ShipmentStatusHistory()

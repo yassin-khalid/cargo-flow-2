@@ -26,7 +26,9 @@ public record ShipmentDto(
     [property: JsonPropertyName("weight")] decimal Weight,
     [property: JsonPropertyName("weight_type_id")] int WeightTypeId,
     [property: JsonPropertyName("shipment_status_id")] int ShipmentStatusId,
-    [property: JsonPropertyName("description")] string Description,
+    [property: JsonPropertyName("description")]
+    [MaxLength(250, ErrorMessage = "Description must have 250 charachters maximum")]
+        string Description,
     [property: JsonPropertyName("shipment_status_name")] string ShipmentStatusName,
     [property: JsonPropertyName("created_at")] DateTimeOffset CreatedAt
 );
@@ -83,7 +85,10 @@ public record CreateShipmentRequestDto(
     [Required]
     [Range(1, double.MaxValue, ErrorMessage = "Weight must be greater than zero")]
         decimal Weight,
-    int WeightTypeId
+    int WeightTypeId,
+    [Required]
+    [MaxLength(250, ErrorMessage = "Description must have 250 charachters maximum")]
+        string Description
 );
 
 public record ShipmentStatusTransitionRequest(
