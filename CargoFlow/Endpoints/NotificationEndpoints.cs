@@ -13,15 +13,16 @@ public static class NotificationEndpoints
 {
     public static RouteGroupBuilder MapNotificationsEndpoints(this RouteGroupBuilder group)
     {
-        group.MapGet("/", GetNotifications)
-            .AddEndpointFilter<GetNotificationValidationFilter>();
+        group.MapGet("/", GetNotifications).AddEndpointFilter<GetNotificationValidationFilter>();
         group.MapGet("/unread-count", GetUnreadNotificationCount);
         group.MapPatch("/{id:int}/read", MarkNotificationAsRead);
         group.MapPatch("/read-all", MarkAllNotificationsAsRead);
         return group;
     }
 
-    private static async Task<Results<Ok<List<NotificationDto>>, ProblemHttpResult>> GetNotifications(
+    private static async Task<
+        Results<Ok<List<NotificationDto>>, ProblemHttpResult>
+    > GetNotifications(
         CargoFlowDbContext db,
         [AsParameters] GetNotificationRequestDto dto,
         IRecipientsReferenceData recipientsReferenceData,
@@ -40,15 +41,10 @@ public static class NotificationEndpoints
         }
 
         var query = dto.ToQuery();
-        var (
-            shipmentId,
-            notificationType,
-            title,
-            message,
-            isRead) = query;
+        var (shipmentId, notificationType, title, message, isRead) = query;
 
-        var notifications = db.Notifications
-            .AsNoTracking()
+        var notifications = db
+            .Notifications.AsNoTracking()
             .Where(n => n.RecipientId == recipientId);
 
         if (notificationType is not null)
@@ -73,14 +69,17 @@ public static class NotificationEndpoints
         }
 
         notifications = notifications.OrderByDescending(n => n.CreatedAt);
-        var result = await notifications.Select(n => new NotificationDto(n.Id,
-            n.ShipmentId,
-            n.Type.ToString(),
-            n.Title,
-            n.Message,
-            n.CreatedAt,
-            n.ReadAt != null))
-        .ToListAsync();
+        var result = await notifications
+            .Select(n => new NotificationDto(
+                n.Id,
+                n.ShipmentId,
+                n.Type.ToString(),
+                n.Title,
+                n.Message,
+                n.CreatedAt.DateTime,
+                n.ReadAt != null
+            ))
+            .ToListAsync();
 
         return TypedResults.Ok(result);
     }
@@ -101,12 +100,11 @@ public static class NotificationEndpoints
                 detail: "Missing necessary claims to perform this endpoint"
             );
         }
-        return TypedResults.Ok(await db.Notifications
-            .AsNoTracking()
-            .Where(n => n.ReadAt == null
-                && n.RecipientId == recipientId
-            )
-            .CountAsync()
+        return TypedResults.Ok(
+            await db
+                .Notifications.AsNoTracking()
+                .Where(n => n.ReadAt == null && n.RecipientId == recipientId)
+                .CountAsync()
         );
     }
 
@@ -128,9 +126,9 @@ public static class NotificationEndpoints
             );
         }
 
-        var notification = await db.Notifications
-        .FirstOrDefaultAsync(n => n.Id == id
-            && n.RecipientId == recipientId);
+        var notification = await db.Notifications.FirstOrDefaultAsync(n =>
+            n.Id == id && n.RecipientId == recipientId
+        );
         if (notification is null)
         {
             return TypedResults.Problem(
@@ -166,12 +164,9 @@ public static class NotificationEndpoints
         }
 
         var now = DateTime.UtcNow;
-        await db.Notifications
-           .Where(n => n.ReadAt == null
-               && n.RecipientId == recipientId)
-           .ExecuteUpdateAsync(builder => builder
-               .SetProperty(n => n.ReadAt, now)
-           );
+        await db
+            .Notifications.Where(n => n.ReadAt == null && n.RecipientId == recipientId)
+            .ExecuteUpdateAsync(builder => builder.SetProperty(n => n.ReadAt, now));
         return TypedResults.NoContent();
     }
 }

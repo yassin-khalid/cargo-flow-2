@@ -22,7 +22,7 @@ namespace CargoFlow.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
-            modelBuilder.Entity("CargoFlow.Domain.Address", b =>
+            modelBuilder.Entity("CargoFlow.Domain.Entities.Address", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -48,7 +48,7 @@ namespace CargoFlow.Migrations
                         });
                 });
 
-            modelBuilder.Entity("CargoFlow.Domain.ApplicationUser", b =>
+            modelBuilder.Entity("CargoFlow.Domain.Entities.ApplicationUser", b =>
                 {
                     b.Property<string>("Id")
                         .HasColumnType("nvarchar(450)");
@@ -113,7 +113,7 @@ namespace CargoFlow.Migrations
                     b.ToTable("AspNetUsers", (string)null);
                 });
 
-            modelBuilder.Entity("CargoFlow.Domain.Driver", b =>
+            modelBuilder.Entity("CargoFlow.Domain.Entities.Driver", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -147,7 +147,7 @@ namespace CargoFlow.Migrations
                     b.ToTable("Drivers");
                 });
 
-            modelBuilder.Entity("CargoFlow.Domain.Notification", b =>
+            modelBuilder.Entity("CargoFlow.Domain.Entities.Notification", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -155,16 +155,16 @@ namespace CargoFlow.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("datetime2");
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
 
                     b.Property<string>("Message")
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
-                    b.Property<DateTime?>("ReadAt")
-                        .HasColumnType("datetime2");
+                    b.Property<DateTimeOffset?>("ReadAt")
+                        .HasColumnType("datetimeoffset");
 
                     b.Property<int>("RecipientId")
                         .HasColumnType("int");
@@ -193,7 +193,7 @@ namespace CargoFlow.Migrations
                     b.ToTable("Notifications");
                 });
 
-            modelBuilder.Entity("CargoFlow.Domain.Offer", b =>
+            modelBuilder.Entity("CargoFlow.Domain.Entities.Offer", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -204,8 +204,8 @@ namespace CargoFlow.Migrations
                     b.Property<int>("CompanyId")
                         .HasColumnType("int");
 
-                    b.Property<DateTime>("ExpirationDate")
-                        .HasColumnType("datetime2");
+                    b.Property<DateTimeOffset>("ExpirationDate")
+                        .HasColumnType("datetimeoffset");
 
                     b.Property<bool>("HasWon")
                         .ValueGeneratedOnAdd()
@@ -228,8 +228,8 @@ namespace CargoFlow.Migrations
                     b.Property<int>("ShipmentId")
                         .HasColumnType("int");
 
-                    b.Property<DateTime>("SubmittedDate")
-                        .HasColumnType("datetime2");
+                    b.Property<DateTimeOffset>("SubmittedDate")
+                        .HasColumnType("datetimeoffset");
 
                     b.HasKey("Id");
 
@@ -241,6 +241,9 @@ namespace CargoFlow.Migrations
                         .IsUnique()
                         .HasFilter("[HasWon] = 1");
 
+                    b.HasIndex("Id", "ShipmentId")
+                        .IsUnique();
+
                     b.HasIndex("ShipmentId", "CompanyId")
                         .IsUnique();
 
@@ -250,7 +253,7 @@ namespace CargoFlow.Migrations
                         });
                 });
 
-            modelBuilder.Entity("CargoFlow.Domain.OfferState", b =>
+            modelBuilder.Entity("CargoFlow.Domain.Entities.OfferState", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -303,16 +306,13 @@ namespace CargoFlow.Migrations
                         });
                 });
 
-            modelBuilder.Entity("CargoFlow.Domain.Shipment", b =>
+            modelBuilder.Entity("CargoFlow.Domain.Entities.Shipment", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int");
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
-
-                    b.Property<int?>("AssignedCompanyId")
-                        .HasColumnType("int");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("datetimeoffset");
@@ -352,8 +352,6 @@ namespace CargoFlow.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("AssignedCompanyId");
-
                     b.HasIndex("CustomerId");
 
                     b.HasIndex("DestinationId");
@@ -370,7 +368,53 @@ namespace CargoFlow.Migrations
                         });
                 });
 
-            modelBuilder.Entity("CargoFlow.Domain.ShipmentDocument", b =>
+            modelBuilder.Entity("CargoFlow.Domain.Entities.ShipmentAssignment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AssignedByCustomerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CompanyId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Notes")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("OfferId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ShipmentId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(25)
+                        .HasColumnType("nvarchar(25)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssignedByCustomerId");
+
+                    b.HasIndex("CompanyId");
+
+                    b.HasIndex("ShipmentId")
+                        .IsUnique()
+                        .HasFilter("[Status] IN (N'Accepted', N'Assigned', N'InProgress')");
+
+                    b.HasIndex("OfferId", "ShipmentId");
+
+                    b.ToTable("ShipmentAssignments");
+                });
+
+            modelBuilder.Entity("CargoFlow.Domain.Entities.ShipmentDocument", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -420,7 +464,7 @@ namespace CargoFlow.Migrations
                     b.ToTable("ShipmentDocuments");
                 });
 
-            modelBuilder.Entity("CargoFlow.Domain.ShipmentStatus", b =>
+            modelBuilder.Entity("CargoFlow.Domain.Entities.ShipmentStatus", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -483,7 +527,7 @@ namespace CargoFlow.Migrations
                         });
                 });
 
-            modelBuilder.Entity("CargoFlow.Domain.ShipmentStatusHistory", b =>
+            modelBuilder.Entity("CargoFlow.Domain.Entities.ShipmentStatusHistory", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -491,10 +535,8 @@ namespace CargoFlow.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
-                    b.Property<DateTime>("DateTime")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("datetime2")
-                        .HasDefaultValueSql("GetUTCDATE()");
+                    b.Property<DateTimeOffset>("DateTime")
+                        .HasColumnType("datetimeoffset");
 
                     b.Property<int>("ShipmentId")
                         .HasColumnType("int");
@@ -511,7 +553,7 @@ namespace CargoFlow.Migrations
                     b.ToTable("ShipmentStatusHistories");
                 });
 
-            modelBuilder.Entity("CargoFlow.Domain.ShipmentTrackingEvent", b =>
+            modelBuilder.Entity("CargoFlow.Domain.Entities.ShipmentTrackingEvent", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -560,7 +602,7 @@ namespace CargoFlow.Migrations
                     b.ToTable("ShipmentTrackingEvents");
                 });
 
-            modelBuilder.Entity("CargoFlow.Domain.UserProfile", b =>
+            modelBuilder.Entity("CargoFlow.Domain.Entities.UserProfile", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -589,7 +631,7 @@ namespace CargoFlow.Migrations
                     b.UseTphMappingStrategy();
                 });
 
-            modelBuilder.Entity("CargoFlow.Domain.Vehicle", b =>
+            modelBuilder.Entity("CargoFlow.Domain.Entities.Vehicle", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -644,7 +686,7 @@ namespace CargoFlow.Migrations
                         });
                 });
 
-            modelBuilder.Entity("CargoFlow.Domain.WeightType", b =>
+            modelBuilder.Entity("CargoFlow.Domain.Entities.WeightType", b =>
                 {
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
@@ -810,9 +852,9 @@ namespace CargoFlow.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
-            modelBuilder.Entity("CargoFlow.Domain.Company", b =>
+            modelBuilder.Entity("CargoFlow.Domain.Entities.Company", b =>
                 {
-                    b.HasBaseType("CargoFlow.Domain.UserProfile");
+                    b.HasBaseType("CargoFlow.Domain.Entities.UserProfile");
 
                     b.Property<string>("Email")
                         .IsRequired()
@@ -845,9 +887,9 @@ namespace CargoFlow.Migrations
                     b.HasDiscriminator().HasValue("Company");
                 });
 
-            modelBuilder.Entity("CargoFlow.Domain.Customer", b =>
+            modelBuilder.Entity("CargoFlow.Domain.Entities.Customer", b =>
                 {
-                    b.HasBaseType("CargoFlow.Domain.UserProfile");
+                    b.HasBaseType("CargoFlow.Domain.Entities.UserProfile");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -870,9 +912,9 @@ namespace CargoFlow.Migrations
                     b.HasDiscriminator().HasValue("Customer");
                 });
 
-            modelBuilder.Entity("CargoFlow.Domain.Driver", b =>
+            modelBuilder.Entity("CargoFlow.Domain.Entities.Driver", b =>
                 {
-                    b.HasOne("CargoFlow.Domain.Company", "Company")
+                    b.HasOne("CargoFlow.Domain.Entities.Company", "Company")
                         .WithMany("Drivers")
                         .HasForeignKey("CompanyId")
                         .OnDelete(DeleteBehavior.NoAction)
@@ -881,15 +923,15 @@ namespace CargoFlow.Migrations
                     b.Navigation("Company");
                 });
 
-            modelBuilder.Entity("CargoFlow.Domain.Notification", b =>
+            modelBuilder.Entity("CargoFlow.Domain.Entities.Notification", b =>
                 {
-                    b.HasOne("CargoFlow.Domain.UserProfile", "Recipient")
+                    b.HasOne("CargoFlow.Domain.Entities.UserProfile", "Recipient")
                         .WithMany("Notifications")
                         .HasForeignKey("RecipientId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("CargoFlow.Domain.Shipment", "Shipment")
+                    b.HasOne("CargoFlow.Domain.Entities.Shipment", "Shipment")
                         .WithMany("Notifications")
                         .HasForeignKey("ShipmentId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -900,21 +942,21 @@ namespace CargoFlow.Migrations
                     b.Navigation("Shipment");
                 });
 
-            modelBuilder.Entity("CargoFlow.Domain.Offer", b =>
+            modelBuilder.Entity("CargoFlow.Domain.Entities.Offer", b =>
                 {
-                    b.HasOne("CargoFlow.Domain.Company", "Company")
+                    b.HasOne("CargoFlow.Domain.Entities.Company", "Company")
                         .WithMany("Offers")
                         .HasForeignKey("CompanyId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("CargoFlow.Domain.OfferState", "OfferState")
+                    b.HasOne("CargoFlow.Domain.Entities.OfferState", "OfferState")
                         .WithMany("Offers")
                         .HasForeignKey("OfferStateId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("CargoFlow.Domain.Shipment", "Shipment")
+                    b.HasOne("CargoFlow.Domain.Entities.Shipment", "Shipment")
                         .WithMany("Offers")
                         .HasForeignKey("ShipmentId")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -927,44 +969,37 @@ namespace CargoFlow.Migrations
                     b.Navigation("Shipment");
                 });
 
-            modelBuilder.Entity("CargoFlow.Domain.Shipment", b =>
+            modelBuilder.Entity("CargoFlow.Domain.Entities.Shipment", b =>
                 {
-                    b.HasOne("CargoFlow.Domain.Company", "AssignedCompany")
-                        .WithMany("WinningShipments")
-                        .HasForeignKey("AssignedCompanyId")
-                        .OnDelete(DeleteBehavior.NoAction);
-
-                    b.HasOne("CargoFlow.Domain.Customer", "Customer")
+                    b.HasOne("CargoFlow.Domain.Entities.Customer", "Customer")
                         .WithMany("Shipments")
                         .HasForeignKey("CustomerId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("CargoFlow.Domain.Address", "Destination")
+                    b.HasOne("CargoFlow.Domain.Entities.Address", "Destination")
                         .WithMany("DestinationShipments")
                         .HasForeignKey("DestinationId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("CargoFlow.Domain.Address", "Pickup")
+                    b.HasOne("CargoFlow.Domain.Entities.Address", "Pickup")
                         .WithMany("PickupShipments")
                         .HasForeignKey("PickupId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("CargoFlow.Domain.ShipmentStatus", "ShipmentStatus")
+                    b.HasOne("CargoFlow.Domain.Entities.ShipmentStatus", "ShipmentStatus")
                         .WithMany("Shipments")
                         .HasForeignKey("ShipmentStatusId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("CargoFlow.Domain.WeightType", "WeightType")
+                    b.HasOne("CargoFlow.Domain.Entities.WeightType", "WeightType")
                         .WithMany("Shipments")
                         .HasForeignKey("WeightTypeId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
-
-                    b.Navigation("AssignedCompany");
 
                     b.Navigation("Customer");
 
@@ -977,15 +1012,51 @@ namespace CargoFlow.Migrations
                     b.Navigation("WeightType");
                 });
 
-            modelBuilder.Entity("CargoFlow.Domain.ShipmentDocument", b =>
+            modelBuilder.Entity("CargoFlow.Domain.Entities.ShipmentAssignment", b =>
                 {
-                    b.HasOne("CargoFlow.Domain.Shipment", "Shipment")
+                    b.HasOne("CargoFlow.Domain.Entities.Customer", "AssignedByCustomer")
+                        .WithMany("Assignments")
+                        .HasForeignKey("AssignedByCustomerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("CargoFlow.Domain.Entities.Company", "Company")
+                        .WithMany("Assignments")
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("CargoFlow.Domain.Entities.Shipment", "Shipment")
+                        .WithMany("Assignments")
+                        .HasForeignKey("ShipmentId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("CargoFlow.Domain.Entities.Offer", "Offer")
+                        .WithMany("Assignments")
+                        .HasForeignKey("OfferId", "ShipmentId")
+                        .HasPrincipalKey("Id", "ShipmentId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("AssignedByCustomer");
+
+                    b.Navigation("Company");
+
+                    b.Navigation("Offer");
+
+                    b.Navigation("Shipment");
+                });
+
+            modelBuilder.Entity("CargoFlow.Domain.Entities.ShipmentDocument", b =>
+                {
+                    b.HasOne("CargoFlow.Domain.Entities.Shipment", "Shipment")
                         .WithMany("Documents")
                         .HasForeignKey("ShipmentId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("CargoFlow.Domain.UserProfile", "UploadedBy")
+                    b.HasOne("CargoFlow.Domain.Entities.UserProfile", "UploadedBy")
                         .WithMany()
                         .HasForeignKey("UploadedById")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -996,15 +1067,15 @@ namespace CargoFlow.Migrations
                     b.Navigation("UploadedBy");
                 });
 
-            modelBuilder.Entity("CargoFlow.Domain.ShipmentStatusHistory", b =>
+            modelBuilder.Entity("CargoFlow.Domain.Entities.ShipmentStatusHistory", b =>
                 {
-                    b.HasOne("CargoFlow.Domain.Shipment", "Shipment")
+                    b.HasOne("CargoFlow.Domain.Entities.Shipment", "Shipment")
                         .WithMany("ShipmentStatusHistories")
                         .HasForeignKey("ShipmentId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("CargoFlow.Domain.ShipmentStatus", "ShipmentStatus")
+                    b.HasOne("CargoFlow.Domain.Entities.ShipmentStatus", "ShipmentStatus")
                         .WithMany("ShipmentStatusHistories")
                         .HasForeignKey("ShipmentStatusId")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -1015,15 +1086,15 @@ namespace CargoFlow.Migrations
                     b.Navigation("ShipmentStatus");
                 });
 
-            modelBuilder.Entity("CargoFlow.Domain.ShipmentTrackingEvent", b =>
+            modelBuilder.Entity("CargoFlow.Domain.Entities.ShipmentTrackingEvent", b =>
                 {
-                    b.HasOne("CargoFlow.Domain.UserProfile", "CreatedByUser")
+                    b.HasOne("CargoFlow.Domain.Entities.UserProfile", "CreatedByUser")
                         .WithMany("ShipmentTrackingEvents")
                         .HasForeignKey("CreatedByUserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("CargoFlow.Domain.Shipment", "Shipment")
+                    b.HasOne("CargoFlow.Domain.Entities.Shipment", "Shipment")
                         .WithMany("ShipmentTrackingEvents")
                         .HasForeignKey("ShipmentId")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -1034,26 +1105,26 @@ namespace CargoFlow.Migrations
                     b.Navigation("Shipment");
                 });
 
-            modelBuilder.Entity("CargoFlow.Domain.UserProfile", b =>
+            modelBuilder.Entity("CargoFlow.Domain.Entities.UserProfile", b =>
                 {
-                    b.HasOne("CargoFlow.Domain.ApplicationUser", "User")
+                    b.HasOne("CargoFlow.Domain.Entities.ApplicationUser", "User")
                         .WithOne("UserProfile")
-                        .HasForeignKey("CargoFlow.Domain.UserProfile", "UserId")
+                        .HasForeignKey("CargoFlow.Domain.Entities.UserProfile", "UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
                     b.Navigation("User");
                 });
 
-            modelBuilder.Entity("CargoFlow.Domain.Vehicle", b =>
+            modelBuilder.Entity("CargoFlow.Domain.Entities.Vehicle", b =>
                 {
-                    b.HasOne("CargoFlow.Domain.Company", "Company")
+                    b.HasOne("CargoFlow.Domain.Entities.Company", "Company")
                         .WithMany("Vehicles")
                         .HasForeignKey("CompanyId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("CargoFlow.Domain.WeightType", "WeightType")
+                    b.HasOne("CargoFlow.Domain.Entities.WeightType", "WeightType")
                         .WithMany("Vehicles")
                         .HasForeignKey("WeightTypeId")
                         .OnDelete(DeleteBehavior.Restrict)
@@ -1075,7 +1146,7 @@ namespace CargoFlow.Migrations
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<string>", b =>
                 {
-                    b.HasOne("CargoFlow.Domain.ApplicationUser", null)
+                    b.HasOne("CargoFlow.Domain.Entities.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -1084,7 +1155,7 @@ namespace CargoFlow.Migrations
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserLogin<string>", b =>
                 {
-                    b.HasOne("CargoFlow.Domain.ApplicationUser", null)
+                    b.HasOne("CargoFlow.Domain.Entities.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -1099,7 +1170,7 @@ namespace CargoFlow.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("CargoFlow.Domain.ApplicationUser", null)
+                    b.HasOne("CargoFlow.Domain.Entities.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -1108,32 +1179,39 @@ namespace CargoFlow.Migrations
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserToken<string>", b =>
                 {
-                    b.HasOne("CargoFlow.Domain.ApplicationUser", null)
+                    b.HasOne("CargoFlow.Domain.Entities.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 
-            modelBuilder.Entity("CargoFlow.Domain.Address", b =>
+            modelBuilder.Entity("CargoFlow.Domain.Entities.Address", b =>
                 {
                     b.Navigation("DestinationShipments");
 
                     b.Navigation("PickupShipments");
                 });
 
-            modelBuilder.Entity("CargoFlow.Domain.ApplicationUser", b =>
+            modelBuilder.Entity("CargoFlow.Domain.Entities.ApplicationUser", b =>
                 {
                     b.Navigation("UserProfile");
                 });
 
-            modelBuilder.Entity("CargoFlow.Domain.OfferState", b =>
+            modelBuilder.Entity("CargoFlow.Domain.Entities.Offer", b =>
+                {
+                    b.Navigation("Assignments");
+                });
+
+            modelBuilder.Entity("CargoFlow.Domain.Entities.OfferState", b =>
                 {
                     b.Navigation("Offers");
                 });
 
-            modelBuilder.Entity("CargoFlow.Domain.Shipment", b =>
+            modelBuilder.Entity("CargoFlow.Domain.Entities.Shipment", b =>
                 {
+                    b.Navigation("Assignments");
+
                     b.Navigation("Documents");
 
                     b.Navigation("Notifications");
@@ -1145,40 +1223,42 @@ namespace CargoFlow.Migrations
                     b.Navigation("ShipmentTrackingEvents");
                 });
 
-            modelBuilder.Entity("CargoFlow.Domain.ShipmentStatus", b =>
+            modelBuilder.Entity("CargoFlow.Domain.Entities.ShipmentStatus", b =>
                 {
                     b.Navigation("ShipmentStatusHistories");
 
                     b.Navigation("Shipments");
                 });
 
-            modelBuilder.Entity("CargoFlow.Domain.UserProfile", b =>
+            modelBuilder.Entity("CargoFlow.Domain.Entities.UserProfile", b =>
                 {
                     b.Navigation("Notifications");
 
                     b.Navigation("ShipmentTrackingEvents");
                 });
 
-            modelBuilder.Entity("CargoFlow.Domain.WeightType", b =>
+            modelBuilder.Entity("CargoFlow.Domain.Entities.WeightType", b =>
                 {
                     b.Navigation("Shipments");
 
                     b.Navigation("Vehicles");
                 });
 
-            modelBuilder.Entity("CargoFlow.Domain.Company", b =>
+            modelBuilder.Entity("CargoFlow.Domain.Entities.Company", b =>
                 {
+                    b.Navigation("Assignments");
+
                     b.Navigation("Drivers");
 
                     b.Navigation("Offers");
 
                     b.Navigation("Vehicles");
-
-                    b.Navigation("WinningShipments");
                 });
 
-            modelBuilder.Entity("CargoFlow.Domain.Customer", b =>
+            modelBuilder.Entity("CargoFlow.Domain.Entities.Customer", b =>
                 {
+                    b.Navigation("Assignments");
+
                     b.Navigation("Shipments");
                 });
 #pragma warning restore 612, 618

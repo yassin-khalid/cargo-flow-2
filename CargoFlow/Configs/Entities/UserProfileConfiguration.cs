@@ -1,4 +1,4 @@
-using CargoFlow.Domain;
+using CargoFlow.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -15,9 +15,7 @@ public class UserProfileConfiguration : IEntityTypeConfiguration<UserProfile>
             .IsRequired()
             .OnDelete(DeleteBehavior.Cascade);
 
-        builder
-            .HasIndex(p => p.UserId)
-            .IsUnique();
+        builder.HasIndex(p => p.UserId).IsUnique();
 
         builder
             .HasDiscriminator<string>("ProfileType")

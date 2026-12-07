@@ -1,4 +1,4 @@
-using CargoFlow.Domain;
+using CargoFlow.Domain.Entities;
 using Microsoft.Extensions.Options;
 
 namespace CargoFlow.Services;
@@ -9,16 +9,17 @@ public sealed class FileStorageOptions
     public string RootPath { get; init; } = "Uploads";
     public string ShipmentDocumentSubDirectory { get; init; } = "ShipmentDocuments";
     public long MaxFileSizeBytes { get; init; } = 10 * 1024 * 1024; // 10MB
-    public Dictionary<string, string[]> AllowedExtensions { get; init; } = new(StringComparer.OrdinalIgnoreCase)
-    {
-        [".jpg"] = ["image/jpg", "image/jpeg"],
-        [".jpeg"] = ["image/jpeg"],
-        [".webp"] = ["image/webp"],
-        [".png"] = ["image/png"],
-        [".pdf"] = ["application/pdf"],
-        [".csv"] = ["application/csv", "text/csv", "text/plain"],
-        [".xlsx"] = ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"]
-    };
+    public Dictionary<string, string[]> AllowedExtensions { get; init; } =
+        new(StringComparer.OrdinalIgnoreCase)
+        {
+            [".jpg"] = ["image/jpg", "image/jpeg"],
+            [".jpeg"] = ["image/jpeg"],
+            [".webp"] = ["image/webp"],
+            [".png"] = ["image/png"],
+            [".pdf"] = ["application/pdf"],
+            [".csv"] = ["application/csv", "text/csv", "text/plain"],
+            [".xlsx"] = ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"],
+        };
 }
 
 public sealed record StoredFileStream(Stream Stream, string FileDownloadName, string ContentType);
@@ -32,9 +33,7 @@ public interface IFileStorageService
         CancellationToken cancellationToken = default
     );
 
-    Task<StoredFileStream> OpenShipmentDocumentAsync(
-        ShipmentDocument shipmentDocument
-    );
+    Task<StoredFileStream> OpenShipmentDocumentAsync(ShipmentDocument shipmentDocument);
 
     void DeleteShipmentDocument(ShipmentDocument shipmentDocument);
 }
@@ -63,13 +62,16 @@ public class FileStorageService(
 
         if (file.Length > _options.MaxFileSizeBytes)
         {
-            throw new InvalidOperationException($"File exceeds maximum allowed size of {_options.MaxFileSizeBytes} bytes");
+            throw new InvalidOperationException(
+                $"File exceeds maximum allowed size of {_options.MaxFileSizeBytes} bytes"
+            );
         }
 
         var originalFileName = Path.GetFileName(file.FileName);
         var extension = Path.GetExtension(originalFileName);
 
-        if (string.IsNullOrWhiteSpace(extension)
+        if (
+            string.IsNullOrWhiteSpace(extension)
             || !_options.AllowedExtensions.TryGetValue(extension, out var allowedMimeTypes)
         )
         {
@@ -77,11 +79,14 @@ public class FileStorageService(
         }
 
         var contentType = file.ContentType?.Split(";", 2)[0].Trim();
-        if (string.IsNullOrWhiteSpace(contentType)
+        if (
+            string.IsNullOrWhiteSpace(contentType)
             || !allowedMimeTypes.Contains(contentType, StringComparer.OrdinalIgnoreCase)
         )
         {
-            throw new InvalidOperationException($"Content type '{contentType}' does not match allowed types for '{extension}'");
+            throw new InvalidOperationException(
+                $"Content type '{contentType}' does not match allowed types for '{extension}'"
+            );
         }
 
         var rootPath = Path.GetFullPath(Path.Combine(env.ContentRootPath, _options.RootPath));
@@ -90,7 +95,9 @@ public class FileStorageService(
 
         var utcNow = timeProvider.GetUtcNow();
         var storageKey = $"{utcNow:yyyy/MM/dd}/{Guid.NewGuid()}{extension}";
-        var fullPath = Path.GetFullPath(Path.Combine(targetFolder, storageKey.Replace('/', Path.DirectorySeparatorChar)));
+        var fullPath = Path.GetFullPath(
+            Path.Combine(targetFolder, storageKey.Replace('/', Path.DirectorySeparatorChar))
+        );
         EnsureInsideRoot(fullPath, targetFolder, nameof(storageKey));
         Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
 
@@ -122,7 +129,7 @@ public class FileStorageService(
             ShipmentId = shipmentId,
             StorageKey = storageKey,
             UploadedById = uploaderId,
-            UploadedAt = utcNow.UtcDateTime
+            UploadedAt = utcNow.UtcDateTime,
         };
     }
 
@@ -142,11 +149,16 @@ public class FileStorageService(
 
     private static void EnsureInsideRoot(string targetPath, string rootPath, string paramName)
     {
-        var rootPathWithSep = rootPath.EndsWith(Path.DirectorySeparatorChar) ? rootPath : rootPath + Path.DirectorySeparatorChar;
+        var rootPathWithSep = rootPath.EndsWith(Path.DirectorySeparatorChar)
+            ? rootPath
+            : rootPath + Path.DirectorySeparatorChar;
 
         if (!targetPath.StartsWith(rootPathWithSep, StringComparison.Ordinal))
         {
-            throw new ArgumentException("Resolved path escapes the configured storage root", nameof(paramName));
+            throw new ArgumentException(
+                "Resolved path escapes the configured storage root",
+                nameof(paramName)
+            );
         }
     }
 
@@ -154,22 +166,15 @@ public class FileStorageService(
     {
         try
         {
-
             if (File.Exists(file))
             {
                 File.Delete(file);
             }
         }
-        catch
-        {
-
-        }
-
+        catch { }
     }
 
-    public async Task<StoredFileStream> OpenShipmentDocumentAsync(
-        ShipmentDocument shipmentDocument
-    )
+    public async Task<StoredFileStream> OpenShipmentDocumentAsync(ShipmentDocument shipmentDocument)
     {
         ArgumentNullException.ThrowIfNull(shipmentDocument);
 
@@ -179,15 +184,13 @@ public class FileStorageService(
         var targetFolder = Path.GetFullPath(Path.Combine(baseRoot, safeSubDirectory));
         var fullPath = Path.GetFullPath(Path.Combine(targetFolder, normalizedKey));
 
-        EnsureInsideRoot(
-            fullPath,
-            targetFolder,
-            nameof(shipmentDocument.StorageKey)
-        );
+        EnsureInsideRoot(fullPath, targetFolder, nameof(shipmentDocument.StorageKey));
 
         if (!File.Exists(fullPath))
         {
-            throw new FileNotFoundException($"shipment #{shipmentDocument.ShipmentId} document #{shipmentDocument.Id} is no longer exists");
+            throw new FileNotFoundException(
+                $"shipment #{shipmentDocument.ShipmentId} document #{shipmentDocument.Id} is no longer exists"
+            );
         }
 
         var stream = new FileStream(
@@ -202,7 +205,6 @@ public class FileStorageService(
         var fileDownloadName = shipmentDocument.OriginalFileName;
         var contentType = shipmentDocument.ContentType;
         return new StoredFileStream(stream, fileDownloadName, contentType);
-
     }
 
     public void DeleteShipmentDocument(ShipmentDocument shipmentDocument)
@@ -227,7 +229,9 @@ public class FileStorageService(
         }
         catch
         {
-            throw new Exception($"deleting shipment #{shipmentDocument.ShipmentId} document #{shipmentDocument.Id} has failed");
+            throw new Exception(
+                $"deleting shipment #{shipmentDocument.ShipmentId} document #{shipmentDocument.Id} has failed"
+            );
         }
     }
 }

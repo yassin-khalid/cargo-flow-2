@@ -1,6 +1,6 @@
 using System.Security.Claims;
 using CargoFlow.Data;
-using CargoFlow.Domain;
+using CargoFlow.Domain.Entities;
 using CargoFlow.Domain.Enums;
 using CargoFlow.Dtos;
 using CargoFlow.Helpers;
@@ -15,16 +15,16 @@ public static class ShipmentDocumentEndpoints
 {
     public static RouteGroupBuilder MapShipmentDocumentEndpoint(this RouteGroupBuilder group)
     {
-        group
-            .MapPost("/{id:int}/documents", UploadMultipleDocuments)
-            .DisableAntiforgery();
+        group.MapPost("/{id:int}/documents", UploadMultipleDocuments).DisableAntiforgery();
         group.MapGet("/{id:int}/documents", GetShipmentDocuments);
         group.MapGet("/{id:int}/documents/{documentId:int}", GetShipmentDocument);
         group.MapDelete("{id:int}/documents/{documentId:int}", DeleteShipmentDocument);
         return group;
     }
 
-    private static async Task<Results<Ok<List<ShipmentDocumentDto>>, ProblemHttpResult>> UploadMultipleDocuments(
+    private static async Task<
+        Results<Ok<List<ShipmentDocumentDto>>, ProblemHttpResult>
+    > UploadMultipleDocuments(
         int id,
         CargoFlowDbContext db,
         [FromForm] IFormFileCollection files,
@@ -102,17 +102,18 @@ public static class ShipmentDocumentEndpoints
             }
             db.ShipmentDocuments.AddRange(uploadedDocuments);
             await db.SaveChangesAsync(cancellationToken);
-            return TypedResults.Ok(uploadedDocuments
-                .Select(d => new ShipmentDocumentDto(
-                    d.Id,
-                    d.ShipmentId,
-                    d.OriginalFileName,
-                    d.ContentType,
-                    d.FileSize,
-                    d.UploadedById,
-                    d.UploadedAt
-                ))
-                .ToList()
+            return TypedResults.Ok(
+                uploadedDocuments
+                    .Select(d => new ShipmentDocumentDto(
+                        d.Id,
+                        d.ShipmentId,
+                        d.OriginalFileName,
+                        d.ContentType,
+                        d.FileSize,
+                        d.UploadedById,
+                        d.UploadedAt
+                    ))
+                    .ToList()
             );
         }
         catch (Exception ex)
@@ -125,7 +126,11 @@ public static class ShipmentDocumentEndpoints
                 }
                 catch (Exception cleanupException)
                 {
-                    logger.LogError(cleanupException, "Failed to cleanup uploaded document {DocumentId}", document.Id);
+                    logger.LogError(
+                        cleanupException,
+                        "Failed to cleanup uploaded document {DocumentId}",
+                        document.Id
+                    );
                 }
             }
             return ex switch
@@ -139,12 +144,14 @@ public static class ShipmentDocumentEndpoints
                     statusCode: StatusCodes.Status500InternalServerError,
                     title: "Error while trying to upload shipment documents",
                     detail: "An unexpected error occured while saving shipment documents"
-                )
+                ),
             };
         }
     }
 
-    private static async Task<Results<Ok<List<ShipmentDocumentDto>>, ProblemHttpResult>> GetShipmentDocuments(
+    private static async Task<
+        Results<Ok<List<ShipmentDocumentDto>>, ProblemHttpResult>
+    > GetShipmentDocuments(
         int id,
         CargoFlowDbContext db,
         ClaimsPrincipal user,
@@ -163,8 +170,8 @@ public static class ShipmentDocumentEndpoints
             );
         }
 
-        var shipment = await db.Shipments
-            .Include(s => s.Documents)
+        var shipment = await db
+            .Shipments.Include(s => s.Documents)
             .FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
 
         if (shipment is null)
@@ -185,19 +192,19 @@ public static class ShipmentDocumentEndpoints
             );
         }
 
-
-        return TypedResults.Ok<List<ShipmentDocumentDto>>([..shipment.Documents
-            .Where(d => d.DeletionStatus == DocumentDeletionStatus.Active) // Only active documents
-            .Select(d => new ShipmentDocumentDto(
-                d.Id,
-                d.ShipmentId,
-                d.OriginalFileName,
-                d.ContentType,
-                d.FileSize,
-                d.UploadedById,
-                d.UploadedAt)
-            )]
-        );
+        return TypedResults.Ok<List<ShipmentDocumentDto>>([
+            .. shipment
+                .Documents.Where(d => d.DeletionStatus == DocumentDeletionStatus.Active) // Only active documents
+                .Select(d => new ShipmentDocumentDto(
+                    d.Id,
+                    d.ShipmentId,
+                    d.OriginalFileName,
+                    d.ContentType,
+                    d.FileSize,
+                    d.UploadedById,
+                    d.UploadedAt
+                )),
+        ]);
     }
 
     private static async Task<Results<FileStreamHttpResult, ProblemHttpResult>> GetShipmentDocument(
@@ -220,8 +227,8 @@ public static class ShipmentDocumentEndpoints
                 detail: "Couldn't find customer associated with this user"
             );
         }
-        var shipment = await db.Shipments
-            .Include(s => s.Documents)
+        var shipment = await db
+            .Shipments.Include(s => s.Documents)
             .FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
 
         if (shipment is null)
@@ -242,10 +249,9 @@ public static class ShipmentDocumentEndpoints
             );
         }
 
-        var shipmentDocument = shipment.Documents
-            .FirstOrDefault(d => d.Id == documentId
-                && d.DeletionStatus == DocumentDeletionStatus.Active
-            );
+        var shipmentDocument = shipment.Documents.FirstOrDefault(d =>
+            d.Id == documentId && d.DeletionStatus == DocumentDeletionStatus.Active
+        );
 
         if (shipmentDocument == null)
         {
@@ -258,9 +264,7 @@ public static class ShipmentDocumentEndpoints
 
         try
         {
-
-            var storedFile = await fileStorageService
-                .OpenShipmentDocumentAsync(shipmentDocument);
+            var storedFile = await fileStorageService.OpenShipmentDocumentAsync(shipmentDocument);
 
             return TypedResults.File(
                 storedFile.Stream,
@@ -277,7 +281,6 @@ public static class ShipmentDocumentEndpoints
                 detail: $"Couldn't open shipment document #{shipmentDocument.Id}"
             );
         }
-
     }
 
     private static async Task<Results<NoContent, ProblemHttpResult>> DeleteShipmentDocument(
@@ -301,8 +304,8 @@ public static class ShipmentDocumentEndpoints
             );
         }
 
-        var shipment = await db.Shipments
-            .Include(s => s.Documents)
+        var shipment = await db
+            .Shipments.Include(s => s.Documents)
             .FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
 
         if (shipment is null)
@@ -323,10 +326,9 @@ public static class ShipmentDocumentEndpoints
             );
         }
 
-        var document = shipment.Documents
-            .FirstOrDefault(d => d.Id == documentId
-                && d.DeletionStatus == DocumentDeletionStatus.Active
-            );
+        var document = shipment.Documents.FirstOrDefault(d =>
+            d.Id == documentId && d.DeletionStatus == DocumentDeletionStatus.Active
+        );
 
         if (document is null)
         {
@@ -352,7 +354,5 @@ public static class ShipmentDocumentEndpoints
                 detail: "An unexpected error happened when trying to delete the document"
             );
         }
-
-
     }
 }

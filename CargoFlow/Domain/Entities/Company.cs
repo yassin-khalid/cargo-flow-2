@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace CargoFlow.Domain;
+namespace CargoFlow.Domain.Entities;
 
 public class Company : UserProfile
 {
@@ -16,8 +16,8 @@ public class Company : UserProfile
     [MaxLength(15, ErrorMessage = "TaxId must have maximum 15 characters")]
     public string TaxID { get; set; } = null!;
 
-    public List<Shipment> WinningShipments { get; set; } = [];
     public List<Driver> Drivers { get; set; } = [];
     public List<Offer> Offers { get; set; } = [];
     public List<Vehicle> Vehicles { get; set; } = [];
+    public List<ShipmentAssignment> Assignments { get; set; } = [];
 }

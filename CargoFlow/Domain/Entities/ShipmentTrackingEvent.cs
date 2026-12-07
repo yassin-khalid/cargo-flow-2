@@ -1,7 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using CargoFlow.Domain.Enums;
 
-namespace CargoFlow.Domain;
+namespace CargoFlow.Domain.Entities;
 
 public class ShipmentTrackingEvent
 {

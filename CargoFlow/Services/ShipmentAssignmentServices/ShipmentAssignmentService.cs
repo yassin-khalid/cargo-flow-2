@@ -1,0 +1,143 @@
+using CargoFlow.Data;
+using CargoFlow.Domain.Entities;
+using CargoFlow.Domain.Enums;
+using CargoFlow.Helpers;
+using Microsoft.EntityFrameworkCore;
+
+namespace CargoFlow.Services.ShipmentAssignmentServices;
+
+public interface IShipmentAssignmentService
+{
+    Task<ShipmentAssignment> AssignAsync(
+        Shipment shipment,
+        Offer offer,
+        string? notes = null,
+        CancellationToken cancellationToken = default
+    );
+
+    Task EnsureShipmentIsAssignableAsync(
+        int shipmentId,
+        CancellationToken cancellationToken = default
+    );
+
+    Task EnsureCompanyHasActiveAssignmentAsync(
+        int shipmentId,
+        int companyId,
+        CancellationToken cancellationToken = default
+    );
+
+    Task<ShipmentAssignment> GetShipmentActiveAssignmentForCompanyAsync(
+        int shipmentId,
+        int companyId,
+        CancellationToken cancellationToken = default
+    );
+
+    ShipmentAssignment Assign(Shipment shipment, Offer offer, string? notes = null);
+}
+
+public class ShipmentAssignmentService(TimeProvider timeProvider, CargoFlowDbContext db)
+    : IShipmentAssignmentService
+{
+    private const string ActiveAssignmentIndexName = "IX_ShipmentAssignments_ShipmentId";
+
+    public ShipmentAssignment Assign(Shipment shipment, Offer offer, string? notes = null)
+    {
+        var assignment = new ShipmentAssignment()
+        {
+            ShipmentId = shipment.Id,
+            AssignedByCustomerId = shipment.CustomerId,
+            Status = ShipmentAssignmentStatus.Assigned,
+            CreatedAtUtc = timeProvider.GetUtcNow(),
+            OfferId = offer.Id,
+            CompanyId = offer.CompanyId,
+            Notes = notes,
+        };
+
+        db.ShipmentAssignments.Add(assignment);
+
+        return assignment;
+    }
+
+    public async Task<ShipmentAssignment> AssignAsync(
+        Shipment shipment,
+        Offer offer,
+        string? notes = null,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var assignment = Assign(shipment, offer, notes);
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+            return assignment;
+        }
+        catch (DbUpdateException ex)
+            when (ExceptionsHelpers.IsUniqueConstraintViolation(ex, ActiveAssignmentIndexName))
+        {
+            throw new InvalidOperationException(
+                $"Shipment {shipment.Id} already has an active assignment",
+                ex
+            );
+        }
+    }
+
+    public async Task EnsureCompanyHasActiveAssignmentAsync(
+        int shipmentId,
+        int companyId,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var assignment =
+            await db.ShipmentAssignments.FirstOrDefaultAsync(
+                a => a.ShipmentId == shipmentId && a.Status.IsActive(),
+                cancellationToken
+            ) ?? throw new KeyNotFoundException($"Shipment {shipmentId} has no active assignment");
+
+        if (assignment.CompanyId != companyId)
+        {
+            throw new UnauthorizedAccessException(
+                $"Shipment {shipmentId} is assigned to another company"
+            );
+        }
+    }
+
+    public async Task EnsureShipmentIsAssignableAsync(
+        int shipmentId,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var currentlyAssigned = await db.ShipmentAssignments.AnyAsync(
+            a => a.ShipmentId == shipmentId && a.Status.IsActive(),
+            cancellationToken
+        );
+
+        if (currentlyAssigned)
+        {
+            throw new InvalidOperationException(
+                $"Shipment {shipmentId} already has an active assignment and cannot be assigned"
+            );
+        }
+    }
+
+    public async Task<ShipmentAssignment> GetShipmentActiveAssignmentForCompanyAsync(
+        int shipmentId,
+        int companyId,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var assignment =
+            await db.ShipmentAssignments.FirstOrDefaultAsync(
+                a => a.ShipmentId == shipmentId && a.Status.IsActive(),
+                cancellationToken
+            ) ?? throw new KeyNotFoundException($"Shipment {shipmentId} has no active assignment");
+
+        if (assignment.CompanyId != companyId)
+        {
+            throw new UnauthorizedAccessException(
+                $"Shipment {shipmentId} is assigned to another company"
+            );
+        }
+        return assignment;
+    }
+}

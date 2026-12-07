@@ -1,4 +1,4 @@
-namespace CargoFlow.Domain;
+namespace CargoFlow.Domain.Entities;
 
 public class UserProfile
 {

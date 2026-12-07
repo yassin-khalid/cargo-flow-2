@@ -1,11 +1,11 @@
-using CargoFlow.Data;
-using CargoFlow.Domain;
-using CargoFlow.Domain.Enums;
+using System.Security.Claims;
+using CargoFlow.Domain.Entities;
 using CargoFlow.Dtos;
 using CargoFlow.Helpers;
 using CargoFlow.Services;
+using CargoFlow.Services.Offers;
+using CargoFlow.Services.Shipments;
 using Microsoft.AspNetCore.Http.HttpResults;
-using Microsoft.EntityFrameworkCore;
 
 namespace CargoFlow.Endpoints;
 
@@ -13,433 +13,106 @@ public static class OfferEndpoints
 {
     public static RouteGroupBuilder MapOfferEndpoints(this RouteGroupBuilder group)
     {
-        group.MapPost("/{shipmentId:int}/offers", SubmitOffer);
-        group.MapPost("/{shipmentId:int}/offers/{offerId:int}/award", AwardOffer);
-        group.MapPost("/{shipmentId:int}/offers/{offerId:int}/withdraw", WithdrawOffer);
+        group
+            .MapPost("/{shipmentId:int}/offers", SubmitOffer)
+            .RequireAuthorization(policy => policy.RequireRole("Company"));
+        group
+            .MapPost("/{shipmentId:int}/offers/{offerId:int}/award", AwardOffer)
+            .RequireAuthorization(policy => policy.RequireRole("Customer"));
+        group
+            .MapPost("/{shipmentId:int}/offers/{offerId:int}/withdraw", WithdrawOffer)
+            .RequireAuthorization(policy => policy.RequireRole("Company"));
         group
             .MapGet("/{shipmentId:int}/offers/{id:int}", GetShipmentOffer)
             .WithName(EndpointRouteNames.GetShipmentOfferByIdRoute);
-        group.MapGet("/{shipmentId:int}/offers", GetShipmentOffers);
+        group
+            .MapGet("/{shipmentId:int}/offers", GetShipmentOffers)
+            .RequireAuthorization(policy => policy.RequireRole("Customer"));
         return group;
     }
 
-    private static async Task<Results<Ok<List<OfferDto>>, ProblemHttpResult>> GetShipmentOffers(
+    private static OfferDto ToDto(Offer offer) =>
+        new(
+            offer.Id,
+            offer.ShipmentId,
+            offer.CompanyId,
+            offer.SubmittedDate.DateTime,
+            offer.Price,
+            offer.OfferStateId,
+            offer.HasWon
+        );
+
+    private static async Task<Ok<List<OfferDto>>> GetShipmentOffers(
         int shipmentId,
-        CargoFlowDbContext db
+        IShipmentService shipmentService,
+        IAuthService authService,
+        ClaimsPrincipal user,
+        CancellationToken cancellationToken = default
     )
     {
-        var isShipmentExists = await db.Shipments.AnyAsync(s => s.Id == shipmentId);
-        if (!isShipmentExists)
-        {
-            return HttpResultProblems.NotFoundProblem("shipment_id", shipmentId);
-        }
-
-        return TypedResults.Ok(
-            await db
-                .Offers.Where(o => o.ShipmentId == shipmentId)
-                .OrderByDescending(o => o.SubmittedDate)
-                .Select(o => new OfferDto(
-                    o.Id,
-                    o.ShipmentId,
-                    o.CompanyId,
-                    o.SubmittedDate,
-                    o.Price,
-                    o.OfferStateId,
-                    o.HasWon
-                ))
-                .ToListAsync()
+        var currentUser = authService.GetCurrentUser(user);
+        var offers = await shipmentService.GetCustomerShipmentOffersAsync(
+            shipmentId,
+            currentUser.UserId,
+            cancellationToken
         );
+
+        return TypedResults.Ok(offers.Select(ToDto).ToList());
     }
 
-    private static async Task<Results<Ok<OfferDto>, ProblemHttpResult>> GetShipmentOffer(
+    private static async Task<Ok<OfferDto>> GetShipmentOffer(
         int id,
         int shipmentId,
-        CargoFlowDbContext db
+        IOfferService offerService,
+        CancellationToken cancellationToken = default
     )
     {
-        var isShipmentExists = await db.Shipments.AnyAsync(s => s.Id == shipmentId);
-        if (!isShipmentExists)
-        {
-            return HttpResultProblems.NotFoundProblem("shipment_id", shipmentId);
-        }
-
-        return await db
-            .Offers.Where(o => o.Id == id && o.ShipmentId == shipmentId)
-            .Select(o => new OfferDto(
-                o.Id,
-                o.ShipmentId,
-                o.CompanyId,
-                o.SubmittedDate,
-                o.Price,
-                o.OfferStateId,
-                o.HasWon
-            ))
-            .FirstOrDefaultAsync() switch
-        {
-            { } offer => TypedResults.Ok(offer),
-            _ => HttpResultProblems.NotFoundProblem("offer_id", id),
-        };
+        var offer = await offerService.GetShipmentOfferAsync(id, shipmentId, cancellationToken);
+        return TypedResults.Ok(ToDto(offer));
     }
 
-    private static async Task<
-        Results<CreatedAtRoute<OfferDto>, NotFound, ValidationProblem, ProblemHttpResult>
-    > SubmitOffer(
+    private static async Task<CreatedAtRoute<OfferDto>> SubmitOffer(
         int shipmentId,
         SubmitOfferRequestBody body,
-        CargoFlowDbContext db,
-        IReferenceData referenceData,
-        INotificationService notificationService
+        ClaimsPrincipal user,
+        ISubmitOfferService submitOfferService,
+        CancellationToken cancellationToken = default
     )
     {
-        var shipment = await db.Shipments.FirstOrDefaultAsync(s => s.Id == shipmentId);
-        if (shipment is null)
-        {
-            return HttpResultProblems.NotFoundProblem("shipment_id", shipmentId);
-        }
-
-        var isCompanyExists = await db.Companies.AnyAsync(c => c.Id == body.CompanyId);
-        if (!isCompanyExists)
-        {
-            return HttpResultProblems.NotFoundProblem("company_id", body.CompanyId);
-        }
-
-        var isNotTheFirstOffer = await db.Offers.AnyAsync(o =>
-            o.CompanyId == body.CompanyId && o.ShipmentId == shipmentId
+        var offer = await submitOfferService.ExecuteAsync(
+            shipmentId,
+            body.Price,
+            user,
+            cancellationToken
         );
-        if (isNotTheFirstOffer)
-        {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status409Conflict,
-                title: "Duplicate offer",
-                detail: $"you've already a submitted an offer for this shipment #{shipmentId}"
-            );
-        }
-
-        var offerReceivedStatusId = referenceData.GetShipmentStatusId(
-            ShipmentStatusName.OffersReceived
-        );
-        var openForOffersStatusId = referenceData.GetShipmentStatusId(
-            ShipmentStatusName.OpenForOffers
-        );
-
-        if (
-            shipment.ShipmentStatusId != offerReceivedStatusId
-            && shipment.ShipmentStatusId != openForOffersStatusId
-        )
-        {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status409Conflict,
-                title: "Shipment Status Conflict Error",
-                detail: $"shipment with id {shipmentId} does not have 'Open for Offers' or 'Offers Received' status"
-            );
-        }
-
-        var submittedStateId = referenceData.GetOfferStateId(OfferStateName.Submitted);
-
-        var now = DateTime.UtcNow;
-
-        var offer = new Offer()
-        {
-            CompanyId = body.CompanyId,
-            ShipmentId = shipmentId,
-            OfferStateId = submittedStateId,
-            Price = body.Price,
-            SubmittedDate = now,
-            HasWon = false,
-            ExpirationDate = now.AddDays(7),
-        };
-
-        db.Offers.Add(offer);
-
-        if (shipment.ShipmentStatusId == openForOffersStatusId)
-        {
-            shipment.ShipmentStatusId = offerReceivedStatusId;
-            var shipmentStatusHistory = new ShipmentStatusHistory()
-            {
-                ShipmentStatusId = offerReceivedStatusId,
-                ShipmentId = shipmentId,
-                DateTime = DateTime.UtcNow,
-            };
-            db.ShipmentStatusHistories.Add(shipmentStatusHistory);
-
-            var statusChangedNotification =
-                notificationService.CreateShipmentStatusChangedNotification(
-                    shipment,
-                    ShipmentStatusName.OffersReceived
-                );
-            db.Notifications.Add(statusChangedNotification);
-        }
-
-        var notification = notificationService.CreateOfferSubmittedNotification(shipment);
-        db.Notifications.Add(notification);
-
-        try
-        {
-            await db.SaveChangesAsync();
-        }
-        catch (DbUpdateException ex)
-            when (ExceptionsHelpers.IsUniqueConstraintViolation(
-                    ex,
-                    "IX_Offers_ShipmentId_CompanyId"
-                )
-            )
-        {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status409Conflict,
-                title: "Duplicate offer",
-                detail: $"you've already a submitted an offer for this shipment #{shipmentId}"
-            );
-        }
-        catch (DbUpdateException ex)
-            when (ExceptionsHelpers.IsForeignKeyViolation(ex, "FK_Offers_OfferStates_OfferStateId"))
-        {
-            return HttpResultProblems.ValidationProblem(
-                "offer_state_id",
-                ["offer_state_id not exists"]
-            );
-        }
-        catch (DbUpdateException ex)
-            when (ExceptionsHelpers.IsForeignKeyViolation(ex, "FK_Offers_Companies_CompanyId"))
-        {
-            return HttpResultProblems.ValidationProblem("company_id", ["company_id not exists"]);
-        }
-        catch (DbUpdateException ex)
-            when (ExceptionsHelpers.IsForeignKeyViolation(ex, "FK_Offers_Shipments_ShipmentId"))
-        {
-            return HttpResultProblems.ValidationProblem("shipment_id", ["shipment_id not exists"]);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status409Conflict,
-                title: "Concurrency Conflict",
-                detail: $"Shipment #{shipmentId} was modified by another request"
-            );
-        }
-
         return TypedResults.CreatedAtRoute(
             routeName: EndpointRouteNames.GetShipmentOfferByIdRoute,
-            value: new OfferDto(
-                offer.Id,
-                offer.ShipmentId,
-                offer.CompanyId,
-                offer.SubmittedDate,
-                offer.Price,
-                offer.OfferStateId,
-                offer.HasWon
-            ),
-            routeValues: new { id = offer.Id, shipmentId }
+            routeValues: new { offer.Id },
+            value: ToDto(offer)
         );
     }
 
-    private static async Task<Results<NoContent, ProblemHttpResult>> AwardOffer(
+    private static async Task<NoContent> AwardOffer(
         int shipmentId,
         int offerId,
-        CargoFlowDbContext db,
-        IReferenceData referenceData,
-        INotificationService notificationService
+        ClaimsPrincipal user,
+        IAwardOfferService awardOfferService,
+        CancellationToken cancellationToken
     )
     {
-        var shipment = await db.Shipments.FirstOrDefaultAsync(s => s.Id == shipmentId);
-        if (shipment is null)
-        {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status404NotFound,
-                title: "Shipment not found",
-                detail: $"shipment #{shipmentId} not found"
-            );
-        }
-
-        var offer = await db.Offers.FirstOrDefaultAsync(o =>
-            o.Id == offerId && o.ShipmentId == shipmentId
-        );
-        if (offer is null)
-        {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status404NotFound,
-                title: "Offer not found",
-                detail: $"Offer #{offerId} either does not exists or does not belong to shipment #{shipmentId}"
-            );
-        }
-
-        var openStatusId = referenceData.GetShipmentStatusId(ShipmentStatusName.OpenForOffers);
-        var receivedStatusId = referenceData.GetShipmentStatusId(ShipmentStatusName.OffersReceived);
-        List<int> validShipmentStatusIds = [openStatusId, receivedStatusId];
-
-        if (validShipmentStatusIds.Count < 2)
-        {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status500InternalServerError,
-                title: "Database Configuration Error",
-                detail: "Required system lookup data ('Open For Offers' or 'Offers Received' status) is missing. Please ensure the database seeder has been executed."
-            );
-        }
-
-        if (!validShipmentStatusIds.Contains(shipment.ShipmentStatusId))
-        {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status409Conflict,
-                title: "Shipment Status Issue",
-                detail: $"Shipment #{shipmentId} is not open for offers"
-            );
-        }
-
-        if (offer.ExpirationDate <= DateTime.UtcNow)
-        {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status409Conflict,
-                title: "Offer Expiry Issue",
-                detail: $"Offer #{offerId} has passed its expiry date and cannot be awarded"
-            );
-        }
-
-        var submittedStateId = referenceData.GetOfferStateId(OfferStateName.Submitted);
-
-        if (offer.OfferStateId != submittedStateId)
-        {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status409Conflict,
-                title: "Offer State Conflict",
-                detail: $"offer #{offer.Id} cannot be awarded, only 'Submitted' offers can"
-            );
-        }
-
-        var rejectedStateId = referenceData.GetOfferStateId(OfferStateName.Rejected);
-        var acceptedStateId = referenceData.GetOfferStateId(OfferStateName.Accepted);
-        var awardedStatusId = referenceData.GetShipmentStatusId(ShipmentStatusName.Awarded);
-
-        var otherOffers = await db
-            .Offers.Where(o => o.Id != offerId && o.ShipmentId == shipmentId)
-            .ToListAsync();
-
-        foreach (var oo in otherOffers)
-        {
-            oo.OfferStateId = rejectedStateId;
-        }
-
-        offer.OfferStateId = acceptedStateId;
-        offer.HasWon = true;
-        shipment.ShipmentStatusId = awardedStatusId;
-
-        var shipmentStatusHistory = new ShipmentStatusHistory()
-        {
-            ShipmentId = shipmentId,
-            ShipmentStatusId = awardedStatusId,
-            DateTime = DateTime.UtcNow,
-        };
-
-        db.ShipmentStatusHistories.Add(shipmentStatusHistory);
-
-        var statusChangedNotification = notificationService.CreateShipmentStatusChangedNotification(
-            shipment,
-            ShipmentStatusName.Awarded
-        );
-        db.Notifications.Add(statusChangedNotification);
-
-        var notification = notificationService.CreateOfferAwardedNotification(shipment, offer);
-        db.Notifications.Add(notification);
-
-        try
-        {
-            await db.SaveChangesAsync();
-        }
-        catch (DbUpdateException ex)
-            when (ExceptionsHelpers.IsUniqueConstraintViolation(ex, "IX_Offers_ShipmentId"))
-        {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status409Conflict,
-                title: "Invalid Operation",
-                detail: $"shipment #{shipmentId} already has an accepted offer, can not accept offer #{offerId}"
-            );
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status409Conflict,
-                title: "Concurrency Conflict",
-                detail: $"Shipment #{shipmentId} was modified or awarded by another request"
-            );
-        }
-
+        await awardOfferService.ExecuteAsync(offerId, shipmentId, user, cancellationToken);
         return TypedResults.NoContent();
     }
 
-    private static async Task<Results<NoContent, ProblemHttpResult>> WithdrawOffer(
+    private static async Task<NoContent> WithdrawOffer(
         int shipmentId,
         int offerId,
-        CargoFlowDbContext db,
-        IReferenceData referenceData
+        ClaimsPrincipal user,
+        IWithdrawOfferService withdrawOfferService,
+        CancellationToken cancellationToken = default
     )
     {
-        var shipment = await db.Shipments.FirstOrDefaultAsync(s => s.Id == shipmentId);
-        if (shipment is null)
-        {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status404NotFound,
-                title: "Shipment Not Found",
-                detail: $"shipment #{shipmentId} does not exist"
-            );
-        }
-
-        var offer = await db.Offers.FirstOrDefaultAsync(o =>
-            o.Id == offerId && o.ShipmentId == shipmentId
-        );
-        if (offer is null)
-        {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status404NotFound,
-                title: "Offer Not Found",
-                detail: $"offer #{offerId} is either does not exist or does not belong to shipment #{shipmentId}"
-            );
-        }
-
-        var offersReceivedStatusId = referenceData.GetShipmentStatusId(
-            ShipmentStatusName.OffersReceived
-        );
-        var openForOffersStatusId = referenceData.GetShipmentStatusId(
-            ShipmentStatusName.OpenForOffers
-        );
-
-        if (
-            shipment.ShipmentStatusId != offersReceivedStatusId
-            && shipment.ShipmentStatusId != openForOffersStatusId
-        )
-        {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status409Conflict,
-                title: "Shipment Status Conflict Error",
-                detail: $"shipment #{shipmentId} does not have status 'Offers Received' or 'Open for Offers'"
-            );
-        }
-
-        var submittedStateId = referenceData.GetOfferStateId(OfferStateName.Submitted);
-
-        if (offer.OfferStateId != submittedStateId)
-        {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status409Conflict,
-                title: "Offer State Conflict Error",
-                detail: $"offer #{offerId} does not have 'Submitted' state"
-            );
-        }
-
-        var withdrawnStateId = referenceData.GetOfferStateId(OfferStateName.Withdrawn);
-
-        offer.OfferStateId = withdrawnStateId;
-
-        try
-        {
-            await db.SaveChangesAsync();
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status409Conflict,
-                title: "Concurrency Conflict",
-                detail: $"offer #{offerId} was modified or awarded by another process concurrently. Please reload and try again."
-            );
-        }
-
+        await withdrawOfferService.ExecuteAsync(offerId, shipmentId, user, cancellationToken);
         return TypedResults.NoContent();
     }
 }

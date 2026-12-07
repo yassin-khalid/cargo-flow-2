@@ -1,4 +1,4 @@
-using CargoFlow.Domain;
+using CargoFlow.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -8,11 +8,8 @@ public class ShipmentStatusHistoryConfiguration : IEntityTypeConfiguration<Shipm
 {
     public void Configure(EntityTypeBuilder<ShipmentStatusHistory> builder)
     {
-        builder
-            .Property(h => h.DateTime)
-            .HasColumnType("datetime2")
-            .HasDefaultValueSql("GetUTCDATE()");
-        
+        builder.Property(h => h.DateTime).IsRequired();
+
         builder
             .HasOne(h => h.Shipment)
             .WithMany(s => s.ShipmentStatusHistories)

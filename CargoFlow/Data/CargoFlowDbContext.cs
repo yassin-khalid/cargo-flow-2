@@ -1,5 +1,5 @@
 using CargoFlow.Configs.Entities;
-using CargoFlow.Domain;
+using CargoFlow.Domain.Entities;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
@@ -22,6 +22,7 @@ public class CargoFlowDbContext(DbContextOptions<CargoFlowDbContext> options)
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<ShipmentDocument> ShipmentDocuments => Set<ShipmentDocument>();
     public DbSet<ShipmentTrackingEvent> ShipmentTrackingEvents => Set<ShipmentTrackingEvent>();
+    public DbSet<ShipmentAssignment> ShipmentAssignments => Set<ShipmentAssignment>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -42,5 +43,6 @@ public class CargoFlowDbContext(DbContextOptions<CargoFlowDbContext> options)
         modelBuilder.ApplyConfiguration(new UserProfileConfiguration());
         modelBuilder.ApplyConfiguration(new ShipmentDocumentConfiguration());
         modelBuilder.ApplyConfiguration(new ShipmentTrackingEventConfiguration());
+        modelBuilder.ApplyConfiguration(new ShipmentAssignmentConfiguration());
     }
 }

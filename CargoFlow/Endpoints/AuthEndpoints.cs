@@ -2,7 +2,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
 using CargoFlow.Data;
-using CargoFlow.Domain;
+using CargoFlow.Domain.Entities;
 using CargoFlow.Dtos;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Identity;
@@ -30,12 +30,7 @@ public static class AuthEndpoints
         using var transaction = await db.Database.BeginTransactionAsync();
         try
         {
-
-            var user = new ApplicationUser()
-            {
-                Email = dto.Email,
-                UserName = dto.Email
-            };
+            var user = new ApplicationUser() { Email = dto.Email, UserName = dto.Email };
 
             var createUserResult = await userManager.CreateAsync(user, dto.Password);
 
@@ -47,7 +42,7 @@ public static class AuthEndpoints
                     detail: "Unable to create user",
                     extensions: new Dictionary<string, object?>()
                     {
-                        ["errors"] = createUserResult.Errors
+                        ["errors"] = createUserResult.Errors,
                     }
                 );
             }
@@ -61,16 +56,16 @@ public static class AuthEndpoints
                     detail: "Unable to create user",
                     extensions: new Dictionary<string, object?>()
                     {
-                        ["errors"] = addToRoleResult.Errors
+                        ["errors"] = addToRoleResult.Errors,
                     }
-               );
+                );
             }
 
             var customer = new Customer()
             {
                 Name = dto.Name,
                 NationalId = dto.NationalId,
-                UserId = user.Id
+                UserId = user.Id,
             };
 
             db.Customers.Add(customer);
@@ -100,12 +95,7 @@ public static class AuthEndpoints
         using var transaction = await db.Database.BeginTransactionAsync();
         try
         {
-
-            var user = new ApplicationUser()
-            {
-                Email = dto.Email,
-                UserName = dto.Email
-            };
+            var user = new ApplicationUser() { Email = dto.Email, UserName = dto.Email };
 
             var createUserResult = await userManager.CreateAsync(user, dto.Password);
 
@@ -117,7 +107,7 @@ public static class AuthEndpoints
                     detail: "Unable to create user",
                     extensions: new Dictionary<string, object?>()
                     {
-                        ["errors"] = createUserResult.Errors
+                        ["errors"] = createUserResult.Errors,
                     }
                 );
             }
@@ -129,13 +119,11 @@ public static class AuthEndpoints
                     statusCode: StatusCodes.Status400BadRequest,
                     title: "User Creation Issue",
                     detail: "Unable to create user",
-
                     extensions: new Dictionary<string, object?>()
                     {
-                        ["errors"] = addToRoleResult.Errors
+                        ["errors"] = addToRoleResult.Errors,
                     }
-
-               );
+                );
             }
 
             var company = new Company()
@@ -143,7 +131,7 @@ public static class AuthEndpoints
                 Email = dto.Email,
                 Name = dto.Name,
                 UserId = user.Id,
-                TaxID = dto.TaxID
+                TaxID = dto.TaxID,
             };
 
             db.Companies.Add(company);
@@ -160,10 +148,8 @@ public static class AuthEndpoints
                 statusCode: StatusCodes.Status500InternalServerError,
                 title: "User Creation Issue",
                 detail: "Unable to create user 'SaveResult'"
-           );
+            );
         }
-
-
     }
 
     private static async Task<Results<ProblemHttpResult, Ok<LoginResponseDto>>> Login(
@@ -210,7 +196,7 @@ public static class AuthEndpoints
         {
             Customer customer => "Customer",
             Company company => "Company",
-            _ => null
+            _ => null,
         };
 
         if (userType is null)
@@ -222,13 +208,17 @@ public static class AuthEndpoints
             );
         }
 
-        var idClaim = userType == "Company" ? new Claim("company_id", id.ToString()) : new Claim("customer_id", id.ToString());
+        var idClaim =
+            userType == "Company"
+                ? new Claim("company_id", id.ToString())
+                : new Claim("customer_id", id.ToString());
 
-        List<Claim> claims = [
+        List<Claim> claims =
+        [
             new(ClaimTypes.Email, user.Email!),
             new(ClaimTypes.NameIdentifier, user.Id),
-            new ("user_type", userType),
-            idClaim
+            new("user_type", userType),
+            idClaim,
         ];
 
         var roles = await userManager.GetRolesAsync(user);
@@ -243,7 +233,10 @@ public static class AuthEndpoints
             Issuer = jwtSettings["Issuer"],
             Subject = new ClaimsIdentity(claims),
             Expires = DateTime.UtcNow.AddMinutes(double.Parse(jwtSettings["ExpiryMinutes"]!)),
-            SigningCredentials = new SigningCredentials(new SymmetricSecurityKey(secretKey), SecurityAlgorithms.HmacSha256Signature)
+            SigningCredentials = new SigningCredentials(
+                new SymmetricSecurityKey(secretKey),
+                SecurityAlgorithms.HmacSha256Signature
+            ),
         };
 
         var tokenHandler = new JwtSecurityTokenHandler();

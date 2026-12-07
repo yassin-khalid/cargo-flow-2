@@ -1,5 +1,5 @@
 using CargoFlow.Data;
-using CargoFlow.Domain;
+using CargoFlow.Domain.Entities;
 using CargoFlow.Dtos;
 using CargoFlow.Helpers;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -12,20 +12,15 @@ public static class CustomerEndpoints
     public static RouteGroupBuilder MapCustomerEndpoints(this RouteGroupBuilder group)
     {
         group.MapPost("/", CreateCustomer);
-        group.MapGet("/{id:int}", GetCustomer)
-            .WithName(EndpointRouteNames.GetCustomerByIdRoute);
+        group.MapGet("/{id:int}", GetCustomer).WithName(EndpointRouteNames.GetCustomerByIdRoute);
         return group;
     }
 
-    private static async Task<Results<CreatedAtRoute<CustomerDto>, ProblemHttpResult>> CreateCustomer(
-        CreateCustomerRequestDto customer,
-        CargoFlowDbContext db)
+    private static async Task<
+        Results<CreatedAtRoute<CustomerDto>, ProblemHttpResult>
+    > CreateCustomer(CreateCustomerRequestDto customer, CargoFlowDbContext db)
     {
-        var cust = new Customer()
-        {
-            Name = customer.Name,
-            NationalId = customer.NationalId
-        };
+        var cust = new Customer() { Name = customer.Name, NationalId = customer.NationalId };
 
         db.Customers.Add(cust);
 
@@ -33,7 +28,8 @@ public static class CustomerEndpoints
         {
             await db.SaveChangesAsync();
         }
-        catch (DbUpdateException ex) when (ExceptionsHelpers.IsUniqueConstraintViolation(ex, "IX_Customers_NationalId"))
+        catch (DbUpdateException ex)
+            when (ExceptionsHelpers.IsUniqueConstraintViolation(ex, "IX_Customers_NationalId"))
         {
             return TypedResults.Problem(
                 statusCode: StatusCodes.Status409Conflict,
@@ -43,31 +39,32 @@ public static class CustomerEndpoints
                 {
                     ["errors"] = new Dictionary<string, string[]>
                     {
-                        ["NationalId"] = ["National id is taken"]
-                    }
-                });
+                        ["NationalId"] = ["National id is taken"],
+                    },
+                }
+            );
         }
 
         return TypedResults.CreatedAtRoute(
             routeName: EndpointRouteNames.GetCustomerByIdRoute,
-            routeValues: new
-            {
-                id = cust.Id
-            },
+            routeValues: new { id = cust.Id },
             value: new CustomerDto(cust.Id, cust.Name, cust.NationalId)
         );
     }
 
-    private static async Task<Results<Ok<CustomerDto>, NotFound>> GetCustomer(int id, CargoFlowDbContext db)
+    private static async Task<Results<Ok<CustomerDto>, NotFound>> GetCustomer(
+        int id,
+        CargoFlowDbContext db
+    )
     {
-        return await db.Customers
-            .AsNoTracking()
+        return await db
+            .Customers.AsNoTracking()
             .Where(c => c.Id == id)
             .Select(c => new CustomerDto(c.Id, c.Name, c.NationalId))
             .FirstOrDefaultAsync() switch
         {
             { } customer => TypedResults.Ok(customer),
-            _ => TypedResults.NotFound()
+            _ => TypedResults.NotFound(),
         };
     }
 }

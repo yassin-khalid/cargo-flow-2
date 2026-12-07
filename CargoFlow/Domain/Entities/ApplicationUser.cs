@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Identity;
 
-namespace CargoFlow.Domain;
+namespace CargoFlow.Domain.Entities;
 
 public class ApplicationUser : IdentityUser
 {

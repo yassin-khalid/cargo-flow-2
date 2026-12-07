@@ -2,13 +2,15 @@ using System.Diagnostics;
 using System.Linq.Expressions;
 using System.Security.Claims;
 using CargoFlow.Data;
-using CargoFlow.Domain;
+using CargoFlow.Domain.Entities;
 using CargoFlow.Domain.Enums;
 using CargoFlow.Dtos;
 using CargoFlow.Endpoints.Filters;
 using CargoFlow.Extensions;
 using CargoFlow.Helpers;
 using CargoFlow.Services;
+using CargoFlow.Services.ShipmentAssignmentServices;
+using CargoFlow.Services.Shipments;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 
@@ -25,10 +27,25 @@ public static class ShipmentEndpoints
         group.MapPost("/{id:int}/cancel", CancelShipment);
         group.MapPost("/{id:int}/start", StartShipment);
         group.MapPost("/{id:int}/deliver", DeliverShipment);
-        group.MapPatch("/{id:int}/status", TransitionShipmentStatus);
+        // group.MapPatch("/{id:int}/status", TransitionShipmentStatus);
         group.MapGet("/{id:int}/status-history", GetShipmentStatusHistory);
         group.MapGet("/search", SearchShipments).AddEndpointFilter<ShipmentSearchFilter>();
         return group;
+    }
+
+    private static ShipmentDto ToDto(Shipment shipment)
+    {
+        return new(
+            shipment.Id,
+            shipment.CustomerId,
+            shipment.PickupId,
+            shipment.DestinationId,
+            shipment.Weight,
+            shipment.WeightTypeId,
+            shipment.ShipmentStatusId,
+            shipment.Description,
+            shipment.CreatedAt
+        );
     }
 
     private static async Task<Ok<PaginatedShipmentsDto>> GetPaginatedShipments(
@@ -101,7 +118,6 @@ public static class ShipmentEndpoints
                 s.WeightTypeId,
                 s.ShipmentStatusId,
                 s.Description,
-                s.ShipmentStatus.Name.ToString(),
                 s.CreatedAt
             ))
             .ToListAsync();
@@ -109,553 +125,114 @@ public static class ShipmentEndpoints
         return TypedResults.Ok(new PaginatedShipmentsDto(items, page, pageSize, totalCount));
     }
 
-    private static async Task<Results<Ok<ShipmentDto>, NotFound>> GetShipment(
+    private static async Task<Ok<ShipmentDto>> GetShipment(
         int id,
-        CargoFlowDbContext db
-    )
-    {
-        return await db
-            .Shipments.AsNoTracking()
-            .Where(s => s.Id == id)
-            .Select(s => new ShipmentDto(
-                s.Id,
-                s.CustomerId,
-                s.PickupId,
-                s.DestinationId,
-                s.Weight,
-                s.WeightTypeId,
-                s.ShipmentStatusId,
-                s.Description,
-                s.ShipmentStatus.Name.ToString(),
-                s.CreatedAt
-            ))
-            .FirstOrDefaultAsync() switch
-        {
-            { } dto => TypedResults.Ok(dto),
-            _ => TypedResults.NotFound(),
-        };
-    }
-
-    private static async Task<
-        Results<CreatedAtRoute<ShipmentDto>, ValidationProblem, ProblemHttpResult>
-    > CreateShipment(
-        CargoFlowDbContext db,
-        CreateShipmentRequestDto dto,
-        IReferenceData referenceData,
-        IRecipientsReferenceData recipientsReferenceData,
+        IShipmentService shipmentService,
+        IShipmentAssignmentService shipmentAssignmentService,
+        IAuthService authService,
         ClaimsPrincipal user,
-        TimeProvider timeProvider
+        CancellationToken cancellationToken = default
     )
     {
-        // var isCustomerExists = await db.Customers.AnyAsync(c => c.Id == dto.CustomerId);
-        // if (!isCustomerExists)
-        // {
-        //     return HttpResultProblems.ValidationProblem("customer_id", ["customer_id not exists"]);
-        // }
+        var (userType, userId) = authService.GetCurrentUser(user);
 
-        var customerId = recipientsReferenceData.GetRecipientId(user);
-
-        if (customerId == null)
+        if (userType is UserType.Company)
         {
-            return HttpResultProblems.ValidationProblem("customer_id", ["customer_id not exists"]);
-        }
-
-        var isPickupAddressExists = await db.Addresses.AnyAsync(a => a.Id == dto.PickupId);
-        if (!isPickupAddressExists)
-        {
-            return HttpResultProblems.ValidationProblem("pickup_id", ["pickup_id not exists"]);
-        }
-
-        var isDestinationAddressExists = await db.Addresses.AnyAsync(a =>
-            a.Id == dto.DestinationId
-        );
-        if (!isDestinationAddressExists)
-        {
-            return HttpResultProblems.ValidationProblem(
-                "destination_id",
-                ["destination_id not exists"]
+            await shipmentAssignmentService.EnsureCompanyHasActiveAssignmentAsync(
+                id,
+                userId,
+                cancellationToken
             );
         }
 
-        var isWeightTypeExists = await db.WeightTypes.AnyAsync(w => w.Id == dto.WeightTypeId);
-        if (!isWeightTypeExists)
+        var shipment = userType switch
         {
-            return HttpResultProblems.ValidationProblem(
-                "weight_type_id",
-                ["weight_type_id not exists"]
-            );
-        }
-
-        var draftShipmentId = referenceData.GetShipmentStatusId(ShipmentStatusName.Draft);
-
-        var shipment = new Shipment()
-        {
-            CustomerId = (int)customerId,
-            DestinationId = dto.DestinationId,
-            PickupId = dto.PickupId,
-            WeightTypeId = dto.WeightTypeId,
-            ShipmentStatusId = draftShipmentId,
-            Weight = dto.Weight,
-            CreatedAt = timeProvider.GetUtcNow(),
-            Description = dto.Description,
-            ShipmentStatusHistories =
-            [
-                new ShipmentStatusHistory()
-                {
-                    ShipmentStatusId = draftShipmentId,
-                    DateTime = DateTime.UtcNow,
-                },
-            ],
+            UserType.Company => await shipmentService.GetShipmentAsync(id, cancellationToken),
+            UserType.Customer => await shipmentService.GetCustomerShipmentAsync(
+                id,
+                userId,
+                cancellationToken
+            ),
+            _ => throw new UnauthorizedAccessException($"Invalid user type '{userType}'"),
         };
 
-        db.Shipments.Add(shipment);
-        try
-        {
-            await db.SaveChangesAsync();
-        }
-        catch (DbUpdateException ex)
-            when (ExceptionsHelpers.IsForeignKeyViolation(ex, "FK_Shipments_Customers_CustomerId"))
-        {
-            return HttpResultProblems.ValidationProblem("customer_id", ["customer_id not exists"]);
-        }
-        catch (DbUpdateException ex)
-            when (ExceptionsHelpers.IsForeignKeyViolation(ex, "FK_Shipments_Addresses_PickupId"))
-        {
-            return HttpResultProblems.ValidationProblem("pickup_id", ["pickup_id not exists"]);
-        }
-        catch (DbUpdateException ex)
-            when (ExceptionsHelpers.IsForeignKeyViolation(
-                    ex,
-                    "FK_Shipments_Addresses_DestinationId"
-                )
-            )
-        {
-            return HttpResultProblems.ValidationProblem(
-                "destination_id",
-                ["destination_id not exists"]
-            );
-        }
-        catch (DbUpdateException ex)
-            when (ExceptionsHelpers.IsForeignKeyViolation(
-                    ex,
-                    "FK_Shipments_WeightTypes_WeightTypeId"
-                )
-            )
-        {
-            return HttpResultProblems.ValidationProblem(
-                "weight_type_id",
-                ["weight_type_id not exists"]
-            );
-        }
+        return TypedResults.Ok(ToDto(shipment));
+    }
 
+    private static async Task<CreatedAtRoute<ShipmentDto>> CreateShipment(
+        CreateShipmentRequestDto dto,
+        ClaimsPrincipal user,
+        ICreateShipmentService createShipmentService,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var shipment = await createShipmentService.ExecuteAsync(dto, user, cancellationToken);
         return TypedResults.CreatedAtRoute(
-            value: new ShipmentDto(
-                shipment.Id,
-                shipment.CustomerId,
-                shipment.PickupId,
-                shipment.DestinationId,
-                shipment.Weight,
-                shipment.WeightTypeId,
-                shipment.ShipmentStatusId,
-                shipment.Description,
-                shipment.ShipmentStatus.Name.ToString(),
-                shipment.CreatedAt
-            ),
-            routeName: EndpointRouteNames.GetShipmentByIdRoute,
-            routeValues: new { id = shipment.Id }
+            value: ToDto(shipment),
+            routeValues: new { shipment.Id },
+            routeName: EndpointRouteNames.GetShipmentByIdRoute
         );
     }
 
-    private static async Task<Results<NoContent, ProblemHttpResult>> OpenForOffers(
+    private static async Task<NoContent> OpenForOffers(
         int id,
-        CargoFlowDbContext db,
-        IReferenceData referenceData,
-        INotificationService notificationService
+        IOpenForOffersService openForOffersService,
+        ClaimsPrincipal user,
+        CancellationToken cancellationToken = default
     )
     {
-        var shipment = await db.Shipments.FirstOrDefaultAsync(s => s.Id == id);
-        if (shipment is null)
-        {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status404NotFound,
-                title: "Shipment Not Found",
-                detail: $"shipment #{id} does not exists"
-            );
-        }
-
-        var openForOffersStatusId = referenceData.GetShipmentStatusId(
-            ShipmentStatusName.OpenForOffers
-        );
-        var draftStatusId = referenceData.GetShipmentStatusId(ShipmentStatusName.Draft);
-
-        if (shipment.ShipmentStatusId == openForOffersStatusId)
-        {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status409Conflict,
-                title: "Shipment Status Conflict",
-                detail: $"Shipment #{id} is already opened for offers"
-            );
-        }
-
-        if (shipment.ShipmentStatusId != draftStatusId)
-        {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status409Conflict,
-                title: "Shipment Status Conflict",
-                detail: $"Shipment #{id} is not Draft, only draft shipments can be opened for offers"
-            );
-        }
-
-        shipment.ShipmentStatusId = openForOffersStatusId;
-
-        var shipmentStatusHistory = new ShipmentStatusHistory()
-        {
-            ShipmentId = shipment.Id,
-            ShipmentStatusId = openForOffersStatusId,
-            DateTime = DateTime.UtcNow,
-        };
-
-        db.ShipmentStatusHistories.Add(shipmentStatusHistory);
-
-        var notification = notificationService.CreateShipmentStatusChangedNotification(
-            shipment,
-            ShipmentStatusName.OpenForOffers
-        );
-        db.Notifications.Add(notification);
-
-        try
-        {
-            await db.SaveChangesAsync();
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status409Conflict,
-                title: "Concurrency Conflict",
-                detail: $"Shipment #{id} was modified or opened for offers by another request"
-            );
-        }
-
+        await openForOffersService.ExecuteAsync(id, user, cancellationToken);
         return TypedResults.NoContent();
     }
 
-    private static async Task<Results<NoContent, ProblemHttpResult>> CancelShipment(
+    private static async Task<NoContent> CancelShipment(
         int id,
-        CargoFlowDbContext db,
-        IReferenceData referenceData,
-        INotificationService notificationService
+        ClaimsPrincipal user,
+        ICancelShipmentService cancelShipmentService,
+        CancellationToken cancellationToken = default
     )
     {
-        var shipment = await db.Shipments.FirstOrDefaultAsync(s => s.Id == id);
-        if (shipment is null)
-        {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status404NotFound,
-                title: "Shipment Not Found",
-                detail: $"Shipment #{id} does not exist"
-            );
-        }
-
-        var cancelledStatusId = referenceData.GetShipmentStatusId(ShipmentStatusName.Cancelled);
-
-        if (shipment.ShipmentStatusId == cancelledStatusId)
-        {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status409Conflict,
-                title: "Shipment Status Conflict",
-                detail: $"Shipment #{id} already cancelled"
-            );
-        }
-
-        var openStatusId = referenceData.GetShipmentStatusId(ShipmentStatusName.OpenForOffers);
-        var draftStatusId = referenceData.GetShipmentStatusId(ShipmentStatusName.Draft);
-        var receivedStatusId = referenceData.GetShipmentStatusId(ShipmentStatusName.OffersReceived);
-
-        if (
-            !new HashSet<int> { openStatusId, draftStatusId, receivedStatusId }.Contains(
-                shipment.ShipmentStatusId
-            )
-        )
-        {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status409Conflict,
-                title: "Shipment Status Conflict",
-                detail: $"Shipment #{id} has an invalid status, only 'Draft', 'Open for Offers' or 'Offers Received' shipment can be cancelled"
-            );
-        }
-
-        shipment.ShipmentStatusId = cancelledStatusId;
-
-        var notification = notificationService.CreateShipmentStatusChangedNotification(
-            shipment,
-            ShipmentStatusName.Cancelled
-        );
-        db.Notifications.Add(notification);
-
-        var shipmentStatusHistory = new ShipmentStatusHistory()
-        {
-            ShipmentStatusId = cancelledStatusId,
-            ShipmentId = shipment.Id,
-            DateTime = DateTime.UtcNow,
-        };
-
-        db.ShipmentStatusHistories.Add(shipmentStatusHistory);
-        try
-        {
-            await db.SaveChangesAsync();
-            return TypedResults.NoContent();
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status409Conflict,
-                title: "Update Concurrency Conflict",
-                detail: $"Shipment {id} has been modified by another concurrent request"
-            );
-        }
+        await cancelShipmentService.ExecuteAsync(id, user, cancellationToken);
+        return TypedResults.NoContent();
     }
 
-    public static async Task<Results<NoContent, ProblemHttpResult>> StartShipment(
+    public static async Task<NoContent> StartShipment(
         int id,
-        CargoFlowDbContext db,
-        IReferenceData referenceData,
-        INotificationService notificationService
+        IStartShipmentService startShipmentService,
+        ClaimsPrincipal user,
+        CancellationToken cancellationToken = default
     )
     {
-        var shipment = await db.Shipments.FirstOrDefaultAsync(s => s.Id == id);
-        if (shipment is null)
-        {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status404NotFound,
-                title: "No Shipment Found",
-                detail: $"Shipment #{id} does not exist"
-            );
-        }
-
-        var awardedStatusId = referenceData.GetShipmentStatusId(ShipmentStatusName.Awarded);
-
-        if (shipment.ShipmentStatusId != awardedStatusId)
-        {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status409Conflict,
-                title: "Shipment Status Conflict",
-                detail: $"Shipment #{id} has invalid status, only 'Awarded' shipments can be started"
-            );
-        }
-
-        var inTransitStatusId = referenceData.GetShipmentStatusId(ShipmentStatusName.InTransit);
-
-        shipment.ShipmentStatusId = inTransitStatusId;
-
-        var notification = notificationService.CreateShipmentStatusChangedNotification(
-            shipment,
-            ShipmentStatusName.InTransit
-        );
-        db.Notifications.Add(notification);
-
-        var shipmentStatusHistory = new ShipmentStatusHistory()
-        {
-            ShipmentId = shipment.Id,
-            ShipmentStatusId = inTransitStatusId,
-            DateTime = DateTime.UtcNow,
-        };
-        db.ShipmentStatusHistories.Add(shipmentStatusHistory);
-
-        try
-        {
-            await db.SaveChangesAsync();
-            return TypedResults.NoContent();
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status409Conflict,
-                title: "Update Concurrency Exception",
-                detail: $"Shipment #{id} was modified or started by another concurrent request"
-            );
-        }
+        await startShipmentService.ExecuteAsync(id, user, cancellationToken);
+        return TypedResults.NoContent();
     }
 
-    public static async Task<Results<NoContent, ProblemHttpResult>> DeliverShipment(
+    public static async Task<NoContent> DeliverShipment(
         int id,
-        CargoFlowDbContext db,
-        IReferenceData referenceData,
-        INotificationService notificationService
+        IDeliverShipmentService deliverShipmentService,
+        ClaimsPrincipal user,
+        CancellationToken cancellationToken = default
     )
     {
-        var shipment = await db.Shipments.FirstOrDefaultAsync(s => s.Id == id);
-        if (shipment is null)
-        {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status404NotFound,
-                title: "Shipment Not Found",
-                detail: $"Shipment #{id} does not exists"
-            );
-        }
-
-        var inTransitStatusId = referenceData.GetShipmentStatusId(ShipmentStatusName.InTransit);
-        if (shipment.ShipmentStatusId != inTransitStatusId)
-        {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status409Conflict,
-                title: "Shipment Status Conflict",
-                detail: $"Shipment #{id} has invalid status, only 'InTransit' shipments can be delivered"
-            );
-        }
-
-        var deliveredStatusId = referenceData.GetShipmentStatusId(ShipmentStatusName.Delivered);
-
-        shipment.ShipmentStatusId = deliveredStatusId;
-
-        var notification = notificationService.CreateShipmentStatusChangedNotification(
-            shipment,
-            ShipmentStatusName.Delivered
-        );
-        db.Notifications.Add(notification);
-
-        var shipmentStatusHistory = new ShipmentStatusHistory()
-        {
-            ShipmentId = shipment.Id,
-            ShipmentStatusId = deliveredStatusId,
-            DateTime = DateTime.UtcNow,
-        };
-
-        db.ShipmentStatusHistories.Add(shipmentStatusHistory);
-
-        try
-        {
-            await db.SaveChangesAsync();
-            return TypedResults.NoContent();
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status409Conflict,
-                title: "Update Concurrency Conflict",
-                detail: $"Shipment {id} was modified or delivered by another concurrent request"
-            );
-        }
+        await deliverShipmentService.ExecuteAsync(id, user, cancellationToken);
+        return TypedResults.NoContent();
     }
 
-    public static async Task<Results<NoContent, ProblemHttpResult>> TransitionShipmentStatus(
+    private static async Task<Ok<List<ShipmentStatusHistoryDto>>> GetShipmentStatusHistory(
         int id,
-        CargoFlowDbContext db,
-        ShipmentStatusTransitionRequest body,
-        INotificationService notificationService
+        IShipmentService shipmentService,
+        CancellationToken cancellationToken = default
     )
     {
-        var shipment = await db
-            .Shipments.Include(s => s.ShipmentStatus)
-            .FirstOrDefaultAsync(s => s.Id == id);
-
-        if (shipment is null)
-        {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status404NotFound,
-                title: "Shipment Not Found",
-                detail: $"Shipment #{id} does not exist"
-            );
-        }
-
-        var targetStatus = await db.ShipmentStatuses.FirstOrDefaultAsync(ss =>
-            ss.Id == body.StatusId
+        var histories = await shipmentService.GetShipmentStatusHistoryAsync(id, cancellationToken);
+        return TypedResults.Ok(
+            histories
+                .Select(h => new ShipmentStatusHistoryDto(
+                    h.ShipmentStatus.Name.ToString(),
+                    h.DateTime.DateTime
+                ))
+                .ToList()
         );
-        if (targetStatus is null)
-        {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status404NotFound,
-                title: "Shipment Status Not Found",
-                detail: $"Shipment Status #{body.StatusId} does not exist"
-            );
-        }
-
-        var allowedTransitions = ShipmentStatusTransitions.GetAllowedTransitions(
-            shipment.ShipmentStatus.Name
-        );
-        if (allowedTransitions is { Count: 0 })
-        {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status400BadRequest,
-                title: "Invalid Transition Request",
-                detail: $"Shipment #{id} has a '{shipment.ShipmentStatus.Name}' status and cannot be transitioned"
-            );
-        }
-
-        var isTransitionAllowed = allowedTransitions.Contains(targetStatus.Name);
-
-        if (!isTransitionAllowed)
-        {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status400BadRequest,
-                title: "Transition Not Allowed",
-                detail: $"Shipment #{id} has a '{shipment.ShipmentStatus.Name}' status and cannot be transitioned to '{targetStatus.Name}' status"
-            );
-        }
-
-        shipment.ShipmentStatusId = targetStatus.Id;
-
-        var notification = notificationService.CreateShipmentStatusChangedNotification(
-            shipment,
-            targetStatus.Name
-        );
-        db.Notifications.Add(notification);
-
-        var shipmentStatusHistory = new ShipmentStatusHistory()
-        {
-            ShipmentStatusId = targetStatus.Id,
-            DateTime = DateTime.UtcNow,
-            ShipmentId = shipment.Id,
-        };
-
-        db.ShipmentStatusHistories.Add(shipmentStatusHistory);
-
-        try
-        {
-            await db.SaveChangesAsync();
-            return TypedResults.NoContent();
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status409Conflict,
-                title: "Database Update Concurrency Conflict",
-                detail: $"Shipment #{shipment.Id} status has been modified by another concurrent request"
-            );
-        }
-    }
-
-    private static async Task<
-        Results<Ok<List<ShipmentStatusHistoryDto>>, ProblemHttpResult>
-    > GetShipmentStatusHistory(int id, CargoFlowDbContext db)
-    {
-        var isShipmentExists = await db.Shipments.AnyAsync(s => s.Id == id);
-        if (!isShipmentExists)
-        {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status404NotFound,
-                title: "Shipment Not Found",
-                detail: $"Shipment #{id} does not exist"
-            );
-        }
-
-        var shipmentStatusHistories = await db
-            .ShipmentStatusHistories.AsNoTracking()
-            .Where(ssh => ssh.ShipmentId == id)
-            .Select(ssh => new
-            {
-                ssh.Id,
-                Status = ssh.ShipmentStatus.Name.ToString(),
-                ssh.DateTime,
-            })
-            .OrderBy(ssh => ssh.DateTime)
-            .ThenBy(ssh => ssh.Id)
-            .ToListAsync();
-
-        var shipmentStatusHistoryDtos = shipmentStatusHistories
-            .Select(ssh => new ShipmentStatusHistoryDto(ssh.Status ?? "No Status", ssh.DateTime))
-            .ToList();
-
-        return TypedResults.Ok(shipmentStatusHistoryDtos);
     }
 
     private static async Task<
@@ -663,7 +240,7 @@ public static class ShipmentEndpoints
     > SearchShipments(
         [AsParameters] ShipmentSearchRequestDto query,
         CargoFlowDbContext db,
-        RecipientsReferenceData recipientsReferenceData,
+        IRecipientsReferenceData recipientsReferenceData,
         ClaimsPrincipal user,
         CancellationToken cancellationToken = default
     )
@@ -771,7 +348,6 @@ public static class ShipmentEndpoints
                 s.WeightTypeId,
                 s.ShipmentStatusId,
                 s.Description,
-                s.ShipmentStatus.Name.ToString(),
                 s.CreatedAt
             ))
             .ToArrayAsync(cancellationToken);

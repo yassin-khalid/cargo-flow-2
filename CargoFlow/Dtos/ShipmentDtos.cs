@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Serialization;
+using CargoFlow.Domain.Entities;
 using CargoFlow.Domain.Enums;
 using Microsoft.AspNetCore.Mvc;
 
@@ -26,10 +27,8 @@ public record ShipmentDto(
     [property: JsonPropertyName("weight")] decimal Weight,
     [property: JsonPropertyName("weight_type_id")] int WeightTypeId,
     [property: JsonPropertyName("shipment_status_id")] int ShipmentStatusId,
-    [property: JsonPropertyName("description")]
-    [MaxLength(250, ErrorMessage = "Description must have 250 charachters maximum")]
-        string Description,
-    [property: JsonPropertyName("shipment_status_name")] string ShipmentStatusName,
+    [property: JsonPropertyName("description")] string Description,
+    // [property: JsonPropertyName("shipment_status_name")] string ShipmentStatusName,
     [property: JsonPropertyName("created_at")] DateTimeOffset CreatedAt
 );
 

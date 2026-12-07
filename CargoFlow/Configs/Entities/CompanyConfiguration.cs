@@ -1,4 +1,4 @@
-using CargoFlow.Domain;
+using CargoFlow.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 

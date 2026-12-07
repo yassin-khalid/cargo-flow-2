@@ -1,57 +1,112 @@
-using CargoFlow.Domain;
+using CargoFlow.Data;
+using CargoFlow.Domain.Entities;
 using CargoFlow.Domain.Enums;
 
 namespace CargoFlow.Services;
 
 public interface INotificationService
 {
-    Notification CreateShipmentStatusChangedNotification(Shipment shipment, ShipmentStatusName shipmentStatusName);
-    Notification CreateOfferSubmittedNotification(Shipment shipment);
-    Notification CreateOfferAwardedNotification(Shipment shipment, Offer offer);
+    Task<Notification> CreateShipmentStatusChangedNotificationAsync(
+        int shipmentId,
+        int customerId,
+        ShipmentStatusName shipmentStatusName,
+        CancellationToken ct = default
+    );
+    Task<Notification> CreateOfferSubmittedNotificationAsync(
+        int shipmentId,
+        int customerId,
+        CancellationToken ct = default
+    );
+    Task<Notification> CreateOfferAwardedNotificationAsync(
+        int shipmentId,
+        int companyId,
+        int offerId,
+        CancellationToken ct = default
+    );
+
+    Notification CreateShipmentStatusChangedNotification(
+        int shipmentId,
+        int customerId,
+        ShipmentStatusName shipmentStatusName
+    );
 }
 
-public class NotificationService : INotificationService
+public class NotificationService(CargoFlowDbContext db, TimeProvider timeProvider)
+    : INotificationService
 {
-
-    public Notification CreateShipmentStatusChangedNotification(Shipment shipment, ShipmentStatusName shipmentStatusName)
+    public async Task<Notification> CreateShipmentStatusChangedNotificationAsync(
+        int shipmentId,
+        int customerId,
+        ShipmentStatusName shipmentStatusName,
+        CancellationToken ct = default
+    )
     {
-        return new()
-        {
-            Title = "Shipment Status Changed",
-            Message = $"Shipment #{shipment.Id} status has been changed to {shipmentStatusName}",
-            RecipientId = shipment.CustomerId,
-            ShipmentId = shipment.Id,
-            Type = NotificationType.ShipmentStatusChanged,
-            CreatedAt = DateTime.UtcNow,
-            ReadAt = null
-        };
+        var notification = CreateShipmentStatusChangedNotification(
+            shipmentId,
+            customerId,
+            shipmentStatusName
+        );
+        await db.SaveChangesAsync(ct);
+        return notification;
     }
 
-    public Notification CreateOfferSubmittedNotification(Shipment shipment)
+    public async Task<Notification> CreateOfferSubmittedNotificationAsync(
+        int shipmentId,
+        int customerId,
+        CancellationToken ct = default
+    )
     {
-        return new()
+        var notification = new Notification()
         {
             Title = "Offer Submitted",
-            Message = $"New offer has been submitted successfully for shipment #{shipment.Id}",
-            ShipmentId = shipment.Id,
+            Message = $"New offer has been submitted successfully for shipment #{shipmentId}",
+            ShipmentId = shipmentId,
             Type = NotificationType.OfferSubmitted,
-            RecipientId = shipment.CustomerId,
-            CreatedAt = DateTime.UtcNow,
-            ReadAt = null,
+            RecipientId = customerId,
+            CreatedAt = timeProvider.GetUtcNow(),
         };
+        db.Notifications.Add(notification);
+        await db.SaveChangesAsync(ct);
+        return notification;
     }
 
-    public Notification CreateOfferAwardedNotification(Shipment shipment, Offer offer)
+    public async Task<Notification> CreateOfferAwardedNotificationAsync(
+        int shipmentId,
+        int companyId,
+        int offerId,
+        CancellationToken ct = default
+    )
     {
-        return new()
+        var notification = new Notification()
         {
             Title = "Offer Awarded",
-            Message = $"Offer #{offer.Id} for shipment {shipment.Id} has been awarded",
-            RecipientId = offer.CompanyId,
-            ShipmentId = shipment.Id,
+            Message = $"Offer #{offerId} for shipment {shipmentId} has been awarded",
+            RecipientId = companyId,
+            ShipmentId = shipmentId,
             Type = NotificationType.OfferAwarded,
-            CreatedAt = DateTime.UtcNow,
-            ReadAt = null
+            CreatedAt = timeProvider.GetUtcNow(),
         };
+        db.Notifications.Add(notification);
+        await db.SaveChangesAsync(ct);
+        return notification;
+    }
+
+    public Notification CreateShipmentStatusChangedNotification(
+        int shipmentId,
+        int customerId,
+        ShipmentStatusName shipmentStatusName
+    )
+    {
+        var notification = new Notification()
+        {
+            Title = "Shipment Status Changed",
+            Message = $"Shipment #{shipmentId} status has been changed to {shipmentStatusName}",
+            RecipientId = customerId,
+            ShipmentId = shipmentId,
+            Type = NotificationType.ShipmentStatusChanged,
+            CreatedAt = timeProvider.GetUtcNow(),
+        };
+        db.Notifications.Add(notification);
+        return notification;
     }
 }

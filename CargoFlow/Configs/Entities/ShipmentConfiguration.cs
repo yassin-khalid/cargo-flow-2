@@ -1,4 +1,4 @@
-using CargoFlow.Domain;
+using CargoFlow.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -13,12 +13,6 @@ public class ShipmentConfiguration : IEntityTypeConfiguration<Shipment>
         builder.ToTable(s => s.HasCheckConstraint("Ck_Shipment_Weight_Min", "[Weight] > 0"));
 
         builder.Property(s => s.Description).HasMaxLength(250);
-
-        builder
-            .HasOne(s => s.AssignedCompany)
-            .WithMany(c => c.WinningShipments)
-            .HasForeignKey(s => s.AssignedCompanyId)
-            .OnDelete(DeleteBehavior.NoAction);
 
         builder
             .HasOne(s => s.Customer)

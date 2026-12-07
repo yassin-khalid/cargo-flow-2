@@ -24,13 +24,14 @@ Accept: application/json
 
 POST {{CargoFlow_HostAddress}}/api/shipments
 Content-Type: application/json
-Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJlbWFpbCI6InRlc3RAY3VzdG9tZXIuY29tIiwibmFtZWlkIjoiY2JmNjA1ZDctMjUwZC00NjdhLTg5YzctNmZmY2UzOTllZmRlIiwidXNlcl90eXBlIjoiQ3VzdG9tZXIiLCJjdXN0b21lcl9pZCI6IjIiLCJyb2xlIjoiQ3VzdG9tZXIiLCJuYmYiOjE3OTU0MjE0OTYsImV4cCI6MTc5NTQyNTA5NiwiaWF0IjoxNzk1NDIxNDk2LCJpc3MiOiJDYXJnb0Zsb3dBcGkiLCJhdWQiOiJDYXJnb0Zsb3dDbGllbnQifQ.i7CCkxuOdFdaFQb_x-WTW9epYAO3OgJQlAcZVJzAGtM
+Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJlbWFpbCI6InRlc3RAY3VzdG9tZXIuY29tIiwibmFtZWlkIjoiY2JmNjA1ZDctMjUwZC00NjdhLTg5YzctNmZmY2UzOTllZmRlIiwidXNlcl90eXBlIjoiQ3VzdG9tZXIiLCJjdXN0b21lcl9pZCI6IjIiLCJyb2xlIjoiQ3VzdG9tZXIiLCJuYmYiOjE3OTYzMjU4NTAsImV4cCI6MTc5NjMyOTQ1MCwiaWF0IjoxNzk2MzI1ODUwLCJpc3MiOiJDYXJnb0Zsb3dBcGkiLCJhdWQiOiJDYXJnb0Zsb3dDbGllbnQifQ.JS41gLYlV4cd_UwijZxbihtD-CLSPMKsSndQB60rrJ4
 
 {
   "weight_type_id": 1,
   "weight": 700,
   "destination_id": 1,
-  "pickup_id": 1
+  "pickup_id": 1,
+  "description": "this is my first description"
 }
 ###
 
@@ -43,7 +44,8 @@ Content-Type: application/json
 }
 
 ###
-GET {{CargoFlow_HostAddress}}/api/shipments/3/
+GET {{CargoFlow_HostAddress}}/api/shipments/8/
+Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJlbWFpbCI6InRlc3RAY3VzdG9tZXIuY29tIiwibmFtZWlkIjoiY2JmNjA1ZDctMjUwZC00NjdhLTg5YzctNmZmY2UzOTllZmRlIiwidXNlcl90eXBlIjoiQ3VzdG9tZXIiLCJjdXN0b21lcl9pZCI6IjIiLCJyb2xlIjoiQ3VzdG9tZXIiLCJuYmYiOjE3OTYzMjU4NTAsImV4cCI6MTc5NjMyOTQ1MCwiaWF0IjoxNzk2MzI1ODUwLCJpc3MiOiJDYXJnb0Zsb3dBcGkiLCJhdWQiOiJDYXJnb0Zsb3dDbGllbnQifQ.JS41gLYlV4cd_UwijZxbihtD-CLSPMKsSndQB60rrJ4
 ###
 
 GET {{CargoFlow_HostAddress}}/api/shipments/3/offers

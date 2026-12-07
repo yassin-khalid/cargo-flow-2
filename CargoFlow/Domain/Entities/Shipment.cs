@@ -1,6 +1,8 @@
 using System.ComponentModel.DataAnnotations;
+using CargoFlow.Domain.Enums;
+using CargoFlow.Helpers;
 
-namespace CargoFlow.Domain;
+namespace CargoFlow.Domain.Entities;
 
 public class Shipment
 {
@@ -32,13 +34,21 @@ public class Shipment
     public List<Notification> Notifications { get; set; } = [];
     public List<ShipmentDocument> Documents { get; set; } = [];
     public List<ShipmentTrackingEvent> ShipmentTrackingEvents { get; set; } = [];
-
-    public int? AssignedCompanyId { get; set; }
-    public Company? AssignedCompany { get; set; }
+    public List<ShipmentAssignment> Assignments { get; set; } = [];
 
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? UpdatedAt { get; set; }
 
     [Timestamp]
     public byte[] RowVersion { get; set; }
+
+    public void EnsureCanBeTransitionTo(ShipmentStatusName targetStatus)
+    {
+        if (!ShipmentStatus.Name.CanBeTransitionTo(targetStatus))
+        {
+            throw new InvalidOperationException(
+                $"Shipment {Id} currently has '{ShipmentStatus.Name}' and can not be transitioned to '{targetStatus}'"
+            );
+        }
+    }
 }

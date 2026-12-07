@@ -1,6 +1,6 @@
 using System.Security.Claims;
 using CargoFlow.Data;
-using CargoFlow.Domain;
+using CargoFlow.Domain.Entities;
 using CargoFlow.Dtos;
 using CargoFlow.Helpers;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -107,7 +107,7 @@ public static class TrackingEventEndpoints
         Results<Ok<List<ShipmentTrackingEventDto>>, ProblemHttpResult>
     > GetShipmentTrackingEvents(
         CargoFlowDbContext db,
-        RecipientsReferenceData recipientsReferenceData,
+        IRecipientsReferenceData recipientsReferenceData,
         int shipmentId,
         ClaimsPrincipal user
     )
@@ -189,7 +189,7 @@ public static class TrackingEventEndpoints
         int id,
         int shipmentId,
         CargoFlowDbContext db,
-        RecipientsReferenceData recipientsReferenceData,
+        IRecipientsReferenceData recipientsReferenceData,
         ClaimsPrincipal user
     )
     {
