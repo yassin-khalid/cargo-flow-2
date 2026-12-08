@@ -32,7 +32,7 @@ public interface IShipmentAssignmentService
         CancellationToken cancellationToken = default
     );
 
-    Task<ShipmentAssignment> GetCustomerShipmentAssignmentAsync(
+    Task<ShipmentAssignment> GetShipmentActiveAssignmentForCustomerAsync(
         int shipmentId,
         int customerId,
         CancellationToken cancellationToken = default
@@ -147,19 +147,29 @@ public class ShipmentAssignmentService(TimeProvider timeProvider, CargoFlowDbCon
             );
     }
 
-    public async Task<ShipmentAssignment> GetCustomerShipmentAssignmentAsync(
+    public async Task<ShipmentAssignment> GetShipmentActiveAssignmentForCustomerAsync(
         int shipmentId,
         int customerId,
         CancellationToken cancellationToken = default
     )
     {
-        return await db.ShipmentAssignments.FirstOrDefaultAsync(
-                a => a.AssignedByCustomerId == customerId && a.ShipmentId == shipmentId,
+        var assignment =
+            await db.ShipmentAssignments.FirstOrDefaultAsync(
+                a => a.ShipmentId == shipmentId && a.Status.IsActive(),
                 cancellationToken
             )
             ?? throw new KeyNotFoundException(
                 $"No assignment found for Customer {customerId} in Shipment {shipmentId}"
             );
+
+        if (assignment.AssignedByCustomerId != customerId)
+        {
+            throw new UnauthorizedAccessException(
+                $"Shipment {shipmentId} does not belong to Customer {customerId}"
+            );
+        }
+
+        return assignment;
     }
 
     public async Task<ShipmentAssignment> GetShipmentActiveAssignmentForCompanyAsync(

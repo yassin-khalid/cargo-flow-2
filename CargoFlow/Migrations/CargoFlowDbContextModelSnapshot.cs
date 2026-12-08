@@ -241,6 +241,9 @@ namespace CargoFlow.Migrations
                         .IsUnique()
                         .HasFilter("[HasWon] = 1");
 
+                    b.HasIndex("ShipmentId", "CompanyId")
+                        .IsUnique();
+
                     b.HasIndex("Id", "ShipmentId", "CompanyId")
                         .IsUnique();
 

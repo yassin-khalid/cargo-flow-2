@@ -17,6 +17,8 @@ public class OfferConfiguration : IEntityTypeConfiguration<Offer>
             })
             .IsUnique();
 
+        builder.HasIndex(o => new { o.ShipmentId, o.CompanyId }).IsUnique();
+
         builder.Property(o => o.HasWon).HasDefaultValue(false).IsRequired();
 
         builder.HasIndex(o => o.ShipmentId).IsUnique().HasFilter("[HasWon] = 1");

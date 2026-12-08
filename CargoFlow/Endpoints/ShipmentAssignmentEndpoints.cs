@@ -4,6 +4,7 @@ using CargoFlow.Domain.Enums;
 using CargoFlow.Dtos;
 using CargoFlow.Services;
 using CargoFlow.Services.ShipmentAssignmentServices;
+using CargoFlow.Services.Shipments;
 using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace CargoFlow.Endpoints;
@@ -24,15 +25,40 @@ public static class ShipmentAssignmentEndpoints
         ShipmentAssignmentStatus targetStatus,
         ClaimsPrincipal user,
         IChangeAssignmentServices changeAssignmentServices,
+        IStartShipmentOrchestratorService startShipmentOrchestratorService,
+        IDeliverShipmentOrchestratorService deliverShipmentOrchestratorService,
         CancellationToken cancellationToken = default
     )
     {
-        await changeAssignmentServices.ExecuteAsync(
-            shipmentId,
-            user,
-            targetStatus,
-            cancellationToken
-        );
+        switch (targetStatus)
+        {
+            case ShipmentAssignmentStatus.Accepted or ShipmentAssignmentStatus.Cancelled:
+                await changeAssignmentServices.ExecuteAsync(
+                    shipmentId,
+                    user,
+                    targetStatus,
+                    cancellationToken
+                );
+                break;
+            case ShipmentAssignmentStatus.Completed:
+                await deliverShipmentOrchestratorService.ExecuteAsync(
+                    shipmentId,
+                    user,
+                    cancellationToken
+                );
+                break;
+            case ShipmentAssignmentStatus.InProgress:
+                await startShipmentOrchestratorService.ExecuteAsync(
+                    shipmentId,
+                    user,
+                    cancellationToken
+                );
+                break;
+            default:
+                throw new InvalidOperationException(
+                    $"Could not change shipment assignment status to '{targetStatus}'"
+                );
+        }
 
         return TypedResults.NoContent();
     }
@@ -60,16 +86,18 @@ public static class ShipmentAssignmentEndpoints
 
         var shipmentAssignment = userType switch
         {
-            UserType.Company => await shipmentAssignmentService.GetCompanyShipmentAssignmentAsync(
-                shipmentId,
-                userId,
-                cancellationToken
-            ),
-            UserType.Customer => await shipmentAssignmentService.GetCustomerShipmentAssignmentAsync(
-                shipmentId,
-                userId,
-                cancellationToken
-            ),
+            UserType.Company =>
+                await shipmentAssignmentService.GetShipmentActiveAssignmentForCompanyAsync(
+                    shipmentId,
+                    userId,
+                    cancellationToken
+                ),
+            UserType.Customer =>
+                await shipmentAssignmentService.GetShipmentActiveAssignmentForCustomerAsync(
+                    shipmentId,
+                    userId,
+                    cancellationToken
+                ),
             _ => throw new UnauthorizedAccessException($"Invalid user type '{userType}'"),
         };
 
