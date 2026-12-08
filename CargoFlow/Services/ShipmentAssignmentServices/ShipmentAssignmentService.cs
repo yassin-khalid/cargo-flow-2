@@ -191,6 +191,7 @@ public class ShipmentAssignmentService(TimeProvider timeProvider, CargoFlowDbCon
     {
         return await db
                 .ShipmentAssignments.OrderByDescending(a => a.CreatedAtUtc)
+                .ThenByDescending(a => a.Id)
                 .FirstOrDefaultAsync(
                     a => a.CompanyId == companyId && a.ShipmentId == shipmentId,
                     cancellationToken
@@ -208,6 +209,7 @@ public class ShipmentAssignmentService(TimeProvider timeProvider, CargoFlowDbCon
     {
         return await db
                 .ShipmentAssignments.OrderByDescending(a => a.CreatedAtUtc)
+                .ThenByDescending(a => a.Id)
                 .FirstOrDefaultAsync(
                     a => a.AssignedByCustomerId == customerId && a.ShipmentId == shipmentId,
                     cancellationToken

@@ -18,8 +18,16 @@ public static class ShipmentStatuses
                 ShipmentStatusName.Cancelled,
             ],
             [ShipmentStatusName.OffersReceived] = [ShipmentStatusName.Cancelled],
-            [ShipmentStatusName.Awarded] = [ShipmentStatusName.InTransit],
-            [ShipmentStatusName.InTransit] = [ShipmentStatusName.Delivered],
+            [ShipmentStatusName.Awarded] =
+            [
+                ShipmentStatusName.InTransit,
+                ShipmentStatusName.Cancelled,
+            ],
+            [ShipmentStatusName.InTransit] =
+            [
+                ShipmentStatusName.Delivered,
+                ShipmentStatusName.Cancelled,
+            ],
             [ShipmentStatusName.Delivered] = [ShipmentStatusName.Completed],
         };
 

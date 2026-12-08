@@ -67,6 +67,10 @@ builder.Services.AddScoped<IStartShipmentOrchestratorService, StartShipmentOrche
 // Shipment Assignment Services
 builder.Services.AddScoped<IChangeAssignmentServices, ChangeAssignmentServices>();
 builder.Services.AddScoped<IShipmentAssignmentService, ShipmentAssignmentService>();
+builder.Services.AddScoped<
+    ICancelShipmentAssignmentOrchestratorService,
+    CancelShipmentAssignmentOrchestratorService
+>();
 
 builder.Services.AddScoped<IFileStorageService, FileStorageService>();
 builder.Services.AddHostedService<OfferExpirationWorker>();
