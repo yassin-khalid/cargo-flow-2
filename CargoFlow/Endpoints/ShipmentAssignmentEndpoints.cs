@@ -27,16 +27,24 @@ public static class ShipmentAssignmentEndpoints
         IChangeAssignmentServices changeAssignmentServices,
         IStartShipmentOrchestratorService startShipmentOrchestratorService,
         IDeliverShipmentOrchestratorService deliverShipmentOrchestratorService,
+        ICancelShipmentAssignmentOrchestratorService cancelShipmentAssignmentOrchestratorService,
         CancellationToken cancellationToken = default
     )
     {
         switch (targetStatus)
         {
-            case ShipmentAssignmentStatus.Accepted or ShipmentAssignmentStatus.Cancelled:
+            case ShipmentAssignmentStatus.Accepted:
                 await changeAssignmentServices.ExecuteAsync(
                     shipmentId,
                     user,
                     targetStatus,
+                    cancellationToken
+                );
+                break;
+            case ShipmentAssignmentStatus.Cancelled:
+                await cancelShipmentAssignmentOrchestratorService.ExecuteAsync(
+                    shipmentId,
+                    user,
                     cancellationToken
                 );
                 break;
@@ -87,13 +95,13 @@ public static class ShipmentAssignmentEndpoints
         var shipmentAssignment = userType switch
         {
             UserType.Company =>
-                await shipmentAssignmentService.GetShipmentActiveAssignmentForCompanyAsync(
+                await shipmentAssignmentService.GetShipmentLastAssignmentForCompanyAsync(
                     shipmentId,
                     userId,
                     cancellationToken
                 ),
             UserType.Customer =>
-                await shipmentAssignmentService.GetShipmentActiveAssignmentForCustomerAsync(
+                await shipmentAssignmentService.GetShipmentLastAssignmentForCustomerAsync(
                     shipmentId,
                     userId,
                     cancellationToken

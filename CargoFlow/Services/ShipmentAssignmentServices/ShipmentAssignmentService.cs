@@ -38,9 +38,14 @@ public interface IShipmentAssignmentService
         CancellationToken cancellationToken = default
     );
 
-    Task<ShipmentAssignment> GetCompanyShipmentAssignmentAsync(
+    Task<ShipmentAssignment> GetShipmentLastAssignmentForCompanyAsync(
         int shipmentId,
         int companyId,
+        CancellationToken cancellationToken = default
+    );
+    Task<ShipmentAssignment> GetShipmentLastAssignmentForCustomerAsync(
+        int shipmentId,
+        int customerId,
         CancellationToken cancellationToken = default
     );
 
@@ -132,21 +137,6 @@ public class ShipmentAssignmentService(TimeProvider timeProvider, CargoFlowDbCon
         }
     }
 
-    public async Task<ShipmentAssignment> GetCompanyShipmentAssignmentAsync(
-        int shipmentId,
-        int companyId,
-        CancellationToken cancellationToken = default
-    )
-    {
-        return await db.ShipmentAssignments.FirstOrDefaultAsync(
-                a => a.CompanyId == companyId && a.ShipmentId == shipmentId,
-                cancellationToken
-            )
-            ?? throw new KeyNotFoundException(
-                $"No assignment found for Company {companyId} in Shipment {shipmentId}"
-            );
-    }
-
     public async Task<ShipmentAssignment> GetShipmentActiveAssignmentForCustomerAsync(
         int shipmentId,
         int customerId,
@@ -191,5 +181,39 @@ public class ShipmentAssignmentService(TimeProvider timeProvider, CargoFlowDbCon
             );
         }
         return assignment;
+    }
+
+    public async Task<ShipmentAssignment> GetShipmentLastAssignmentForCompanyAsync(
+        int shipmentId,
+        int companyId,
+        CancellationToken cancellationToken = default
+    )
+    {
+        return await db
+                .ShipmentAssignments.OrderByDescending(a => a.CreatedAtUtc)
+                .FirstOrDefaultAsync(
+                    a => a.CompanyId == companyId && a.ShipmentId == shipmentId,
+                    cancellationToken
+                )
+            ?? throw new KeyNotFoundException(
+                $"No assignment found for Company {companyId} in Shipment {shipmentId}"
+            );
+    }
+
+    public async Task<ShipmentAssignment> GetShipmentLastAssignmentForCustomerAsync(
+        int shipmentId,
+        int customerId,
+        CancellationToken cancellationToken = default
+    )
+    {
+        return await db
+                .ShipmentAssignments.OrderByDescending(a => a.CreatedAtUtc)
+                .FirstOrDefaultAsync(
+                    a => a.AssignedByCustomerId == customerId && a.ShipmentId == shipmentId,
+                    cancellationToken
+                )
+            ?? throw new KeyNotFoundException(
+                $"No assignment found for Company {customerId} in Shipment {shipmentId}"
+            );
     }
 }
