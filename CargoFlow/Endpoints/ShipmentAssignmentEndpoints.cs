@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using CargoFlow.Domain.Entities;
 using CargoFlow.Domain.Enums;
 using CargoFlow.Dtos;
 using CargoFlow.Services;
@@ -11,8 +12,10 @@ public static class ShipmentAssignmentEndpoints
 {
     public static RouteGroupBuilder MapShipmentAssignmentEndpoints(this RouteGroupBuilder group)
     {
-        group.MapPatch("/{shipmentId:int}/assignments/status", ChangeShipmentAssignmentStatus);
-        group.MapGet("/{shipmentId:int}/assignment", GetComapnyActiveAssignment);
+        group
+            .MapPatch("/{shipmentId:int}/assignments/status", ChangeShipmentAssignmentStatus)
+            .RequireAuthorization(policy => policy.RequireRole("Company"));
+        group.MapGet("/{shipmentId:int}/assignment", GetAssignment).RequireAuthorization();
         return group;
     }
 
@@ -34,7 +37,18 @@ public static class ShipmentAssignmentEndpoints
         return TypedResults.NoContent();
     }
 
-    private static async Task<Ok<ShipmentAssignmentDto>> GetComapnyActiveAssignment(
+    private static ShipmentAssignmentDto ToDto(ShipmentAssignment shipmentAssignment) =>
+        new(
+            shipmentAssignment.Id,
+            shipmentAssignment.ShipmentId,
+            shipmentAssignment.OfferId,
+            shipmentAssignment.CompanyId,
+            shipmentAssignment.AssignedByCustomerId,
+            shipmentAssignment.Status.ToString(),
+            shipmentAssignment.Notes
+        );
+
+    private static async Task<Ok<ShipmentAssignmentDto>> GetAssignment(
         int shipmentId,
         ClaimsPrincipal user,
         IAuthService authService,
@@ -42,25 +56,23 @@ public static class ShipmentAssignmentEndpoints
         CancellationToken cancellationToken = default
     )
     {
-        var (_, companyId) = authService.GetCurrentUser(user);
+        var (userType, userId) = authService.GetCurrentUser(user);
 
-        var shipmentAssignment =
-            await shipmentAssignmentService.GetShipmentActiveAssignmentForCompanyAsync(
+        var shipmentAssignment = userType switch
+        {
+            UserType.Company => await shipmentAssignmentService.GetCompanyShipmentAssignmentAsync(
                 shipmentId,
-                companyId,
+                userId,
                 cancellationToken
-            );
+            ),
+            UserType.Customer => await shipmentAssignmentService.GetCustomerShipmentAssignmentAsync(
+                shipmentId,
+                userId,
+                cancellationToken
+            ),
+            _ => throw new UnauthorizedAccessException($"Invalid user type '{userType}'"),
+        };
 
-        return TypedResults.Ok(
-            new ShipmentAssignmentDto(
-                shipmentAssignment.Id,
-                shipmentAssignment.ShipmentId,
-                shipmentAssignment.OfferId,
-                shipmentAssignment.CompanyId,
-                shipmentAssignment.AssignedByCustomerId,
-                shipmentAssignment.Status.ToString(),
-                shipmentAssignment.Notes
-            )
-        );
+        return TypedResults.Ok(ToDto(shipmentAssignment));
     }
 }

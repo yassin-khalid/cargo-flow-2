@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using CargoFlow.Data;
+using CargoFlow.Domain.Entities;
 using CargoFlow.Domain.Enums;
 
 namespace CargoFlow.Services.ShipmentAssignmentServices;
@@ -12,14 +13,24 @@ public interface IChangeAssignmentServices
         ShipmentAssignmentStatus targetStatus,
         CancellationToken cancellationToken = default
     );
+
+    void Execute(ShipmentAssignment assignment, ShipmentAssignmentStatus targetStatus);
 }
 
-public class ChangeAssignmentServices(
+public sealed class ChangeAssignmentServices(
     IAuthService authService,
     IShipmentAssignmentService shipmentAssignmentService,
     CargoFlowDbContext db
 ) : IChangeAssignmentServices
 {
+    public void Execute(ShipmentAssignment assignment, ShipmentAssignmentStatus targetStatus)
+    {
+        assignment.EnsureIsActive();
+        assignment.EnsureCanBeTransitionTo(targetStatus);
+
+        assignment.Status = targetStatus;
+    }
+
     public async Task ExecuteAsync(
         int shipmentId,
         ClaimsPrincipal user,
@@ -34,11 +45,7 @@ public class ChangeAssignmentServices(
             cancellationToken
         );
 
-        assignment.EnusreIsActive();
-        assignment.EnsureCanBeTransitionTo(targetStatus);
-
-        assignment.Status = targetStatus;
-
+        Execute(assignment, targetStatus);
         await db.SaveChangesAsync(cancellationToken);
     }
 }

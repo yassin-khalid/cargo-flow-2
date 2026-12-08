@@ -8,8 +8,14 @@ public class OfferConfiguration : IEntityTypeConfiguration<Offer>
 {
     public void Configure(EntityTypeBuilder<Offer> builder)
     {
-        builder.HasIndex(o => new { o.ShipmentId, o.CompanyId }).IsUnique();
-        builder.HasIndex(o => new { o.Id, o.ShipmentId }).IsUnique();
+        builder
+            .HasIndex(o => new
+            {
+                o.Id,
+                o.ShipmentId,
+                o.CompanyId,
+            })
+            .IsUnique();
 
         builder.Property(o => o.HasWon).HasDefaultValue(false).IsRequired();
 

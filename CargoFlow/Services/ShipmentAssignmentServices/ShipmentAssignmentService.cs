@@ -32,6 +32,18 @@ public interface IShipmentAssignmentService
         CancellationToken cancellationToken = default
     );
 
+    Task<ShipmentAssignment> GetCustomerShipmentAssignmentAsync(
+        int shipmentId,
+        int customerId,
+        CancellationToken cancellationToken = default
+    );
+
+    Task<ShipmentAssignment> GetCompanyShipmentAssignmentAsync(
+        int shipmentId,
+        int companyId,
+        CancellationToken cancellationToken = default
+    );
+
     ShipmentAssignment Assign(Shipment shipment, Offer offer, string? notes = null);
 }
 
@@ -118,6 +130,36 @@ public class ShipmentAssignmentService(TimeProvider timeProvider, CargoFlowDbCon
                 $"Shipment {shipmentId} already has an active assignment and cannot be assigned"
             );
         }
+    }
+
+    public async Task<ShipmentAssignment> GetCompanyShipmentAssignmentAsync(
+        int shipmentId,
+        int companyId,
+        CancellationToken cancellationToken = default
+    )
+    {
+        return await db.ShipmentAssignments.FirstOrDefaultAsync(
+                a => a.CompanyId == companyId && a.ShipmentId == shipmentId,
+                cancellationToken
+            )
+            ?? throw new KeyNotFoundException(
+                $"No assignment found for Company {companyId} in Shipment {shipmentId}"
+            );
+    }
+
+    public async Task<ShipmentAssignment> GetCustomerShipmentAssignmentAsync(
+        int shipmentId,
+        int customerId,
+        CancellationToken cancellationToken = default
+    )
+    {
+        return await db.ShipmentAssignments.FirstOrDefaultAsync(
+                a => a.AssignedByCustomerId == customerId && a.ShipmentId == shipmentId,
+                cancellationToken
+            )
+            ?? throw new KeyNotFoundException(
+                $"No assignment found for Customer {customerId} in Shipment {shipmentId}"
+            );
     }
 
     public async Task<ShipmentAssignment> GetShipmentActiveAssignmentForCompanyAsync(

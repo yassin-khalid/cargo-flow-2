@@ -26,7 +26,7 @@ public class ShipmentAssignment
     public ShipmentAssignmentStatus Status { get; set; }
     public string? Notes { get; set; }
 
-    public void EnusreIsActive()
+    public void EnsureIsActive()
     {
         if (Status.IsTermianlStatus())
         {

@@ -26,8 +26,18 @@ public class ShipmentAssignmentConfiguration : IEntityTypeConfiguration<Shipment
         builder
             .HasOne(a => a.Offer)
             .WithMany(o => o.Assignments)
-            .HasForeignKey(a => new { a.OfferId, a.ShipmentId })
-            .HasPrincipalKey(o => new { o.Id, o.ShipmentId })
+            .HasForeignKey(a => new
+            {
+                a.OfferId,
+                a.ShipmentId,
+                a.CompanyId,
+            })
+            .HasPrincipalKey(o => new
+            {
+                o.Id,
+                o.ShipmentId,
+                o.CompanyId,
+            })
             .IsRequired()
             .OnDelete(DeleteBehavior.NoAction);
 

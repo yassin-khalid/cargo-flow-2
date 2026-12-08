@@ -12,7 +12,7 @@ public interface ICancelShipmentService
     );
 }
 
-public class CancelShipmentService(
+public sealed class CancelShipmentService(
     IAuthService authService,
     IShipmentStatusChangeService shipmentStatusChangeService,
     IShipmentService shipmentService,
@@ -33,7 +33,7 @@ public class CancelShipmentService(
             cancellationToken
         );
         var cancelStatus = await shipmentStatusService.GetShipmentStatusAsync(
-            ShipmentStatusName.Delivered,
+            ShipmentStatusName.Cancelled,
             cancellationToken
         );
 

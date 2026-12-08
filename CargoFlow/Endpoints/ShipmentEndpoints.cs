@@ -198,7 +198,7 @@ public static class ShipmentEndpoints
 
     public static async Task<NoContent> StartShipment(
         int id,
-        IStartShipmentService startShipmentService,
+        IStartShipmentOrchestratorService startShipmentService,
         ClaimsPrincipal user,
         CancellationToken cancellationToken = default
     )
@@ -209,7 +209,7 @@ public static class ShipmentEndpoints
 
     public static async Task<NoContent> DeliverShipment(
         int id,
-        IDeliverShipmentService deliverShipmentService,
+        IDeliverShipmentOrchestratorService deliverShipmentService,
         ClaimsPrincipal user,
         CancellationToken cancellationToken = default
     )

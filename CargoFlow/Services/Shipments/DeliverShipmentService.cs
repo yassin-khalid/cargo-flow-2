@@ -1,10 +1,11 @@
 using System.Security.Claims;
+using CargoFlow.Data;
 using CargoFlow.Domain.Enums;
 using CargoFlow.Services.ShipmentAssignmentServices;
 
 namespace CargoFlow.Services.Shipments;
 
-public interface IDeliverShipmentService
+public interface IDeliverShipmentOrchestratorService
 {
     Task ExecuteAsync(
         int shipmentId,
@@ -13,12 +14,15 @@ public interface IDeliverShipmentService
     );
 }
 
-public class DeliverShipmentService(
+public class DeliverShipmentOrchestratorService(
     IAuthService authService,
     IShipmentStatusChangeService shipmentStatusChangeService,
     IShipmentAssignmentService shipmentAssignmentService,
-    IShipmentStatusService shipmentStatusService
-) : IDeliverShipmentService
+    IChangeAssignmentServices changeAssignmentServices,
+    IShipmentStatusService shipmentStatusService,
+    IShipmentService shipmentService,
+    CargoFlowDbContext db
+) : IDeliverShipmentOrchestratorService
 {
     public async Task ExecuteAsync(
         int shipmentId,
@@ -28,21 +32,22 @@ public class DeliverShipmentService(
     {
         var (_, companyId) = authService.GetCurrentUser(user);
 
-        await shipmentAssignmentService.EnsureCompanyHasActiveAssignmentAsync(
+        var assignment = await shipmentAssignmentService.GetShipmentActiveAssignmentForCompanyAsync(
             shipmentId,
             companyId,
             cancellationToken
         );
 
-        var deliverStatus = await shipmentStatusService.GetShipmentStatusAsync(
+        var shipment = await shipmentService.GetShipmentAsync(shipmentId, cancellationToken);
+
+        var deliveredStatus = await shipmentStatusService.GetShipmentStatusAsync(
             ShipmentStatusName.Delivered,
             cancellationToken
         );
 
-        await shipmentStatusChangeService.ExecuteAsync(
-            shipmentId,
-            deliverStatus,
-            cancellationToken
-        );
+        shipmentStatusChangeService.Execute(shipment, deliveredStatus);
+        changeAssignmentServices.Execute(assignment, ShipmentAssignmentStatus.Completed);
+
+        await db.SaveChangesAsync(cancellationToken);
     }
 }

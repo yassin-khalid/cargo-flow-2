@@ -241,10 +241,7 @@ namespace CargoFlow.Migrations
                         .IsUnique()
                         .HasFilter("[HasWon] = 1");
 
-                    b.HasIndex("Id", "ShipmentId")
-                        .IsUnique();
-
-                    b.HasIndex("ShipmentId", "CompanyId")
+                    b.HasIndex("Id", "ShipmentId", "CompanyId")
                         .IsUnique();
 
                     b.ToTable("Offers", t =>
@@ -409,7 +406,7 @@ namespace CargoFlow.Migrations
                         .IsUnique()
                         .HasFilter("[Status] IN (N'Accepted', N'Assigned', N'InProgress')");
 
-                    b.HasIndex("OfferId", "ShipmentId");
+                    b.HasIndex("OfferId", "ShipmentId", "CompanyId");
 
                     b.ToTable("ShipmentAssignments");
                 });
@@ -1034,8 +1031,8 @@ namespace CargoFlow.Migrations
 
                     b.HasOne("CargoFlow.Domain.Entities.Offer", "Offer")
                         .WithMany("Assignments")
-                        .HasForeignKey("OfferId", "ShipmentId")
-                        .HasPrincipalKey("Id", "ShipmentId")
+                        .HasForeignKey("OfferId", "ShipmentId", "CompanyId")
+                        .HasPrincipalKey("Id", "ShipmentId", "CompanyId")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
 

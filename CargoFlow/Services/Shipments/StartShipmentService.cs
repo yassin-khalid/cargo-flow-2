@@ -1,10 +1,11 @@
 using System.Security.Claims;
+using CargoFlow.Data;
 using CargoFlow.Domain.Enums;
 using CargoFlow.Services.ShipmentAssignmentServices;
 
 namespace CargoFlow.Services.Shipments;
 
-public interface IStartShipmentService
+public interface IStartShipmentOrchestratorService
 {
     Task ExecuteAsync(
         int shipmentId,
@@ -13,12 +14,15 @@ public interface IStartShipmentService
     );
 }
 
-public sealed class StartShipmentService(
+public sealed class StartShipmentOrchestratorService(
     IAuthService authService,
     IShipmentStatusChangeService shipmentStatusChangeService,
     IShipmentAssignmentService shipmentAssignmentService,
-    IShipmentStatusService shipmentStatusService
-) : IStartShipmentService
+    IChangeAssignmentServices changeAssignmentServices,
+    IShipmentService shipmentService,
+    IShipmentStatusService shipmentStatusService,
+    CargoFlowDbContext db
+) : IStartShipmentOrchestratorService
 {
     public async Task ExecuteAsync(
         int shipmentId,
@@ -28,17 +32,22 @@ public sealed class StartShipmentService(
     {
         var (_, companyId) = authService.GetCurrentUser(user);
 
-        await shipmentAssignmentService.EnsureCompanyHasActiveAssignmentAsync(
+        var assignment = await shipmentAssignmentService.GetShipmentActiveAssignmentForCompanyAsync(
             shipmentId,
             companyId,
             cancellationToken
         );
+
+        var shipment = await shipmentService.GetShipmentAsync(shipmentId, cancellationToken);
 
         var startStatus = await shipmentStatusService.GetShipmentStatusAsync(
             ShipmentStatusName.InTransit,
             cancellationToken
         );
 
-        await shipmentStatusChangeService.ExecuteAsync(shipmentId, startStatus, cancellationToken);
+        shipmentStatusChangeService.Execute(shipment, startStatus);
+        changeAssignmentServices.Execute(assignment, ShipmentAssignmentStatus.InProgress);
+
+        await db.SaveChangesAsync(cancellationToken);
     }
 }

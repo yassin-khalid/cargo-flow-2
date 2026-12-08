@@ -54,12 +54,15 @@ builder.Services.AddScoped<IWithdrawOfferService, WithdrawOfferService>();
 // Shipment Services
 builder.Services.AddScoped<ICancelShipmentService, CancelShipmentService>();
 builder.Services.AddScoped<ICreateShipmentService, CreateShipmentService>();
-builder.Services.AddScoped<IDeliverShipmentService, DeliverShipmentService>();
+builder.Services.AddScoped<
+    IDeliverShipmentOrchestratorService,
+    DeliverShipmentOrchestratorService
+>();
 builder.Services.AddScoped<IOpenForOffersService, OpenForOffersService>();
 builder.Services.AddScoped<IShipmentService, ShipmentService>();
 builder.Services.AddScoped<IShipmentStatusChangeService, ShipmentStatusChangeService>();
 builder.Services.AddScoped<IShipmentStatusService, ShipmentStatusService>();
-builder.Services.AddScoped<IStartShipmentService, StartShipmentService>();
+builder.Services.AddScoped<IStartShipmentOrchestratorService, StartShipmentOrchestratorService>();
 
 // Shipment Assignment Services
 builder.Services.AddScoped<IChangeAssignmentServices, ChangeAssignmentServices>();
@@ -118,9 +121,10 @@ group.MapGroup("/customers").MapCustomerEndpoints();
 group
     .MapGroup("/shipments")
     .MapShipmentEndpoints()
-    // .MapOfferEndpoints()
+    .MapOfferEndpoints()
     .MapShipmentDocumentEndpoint()
-    .MapTrackingEventEndpoints();
+    .MapTrackingEventEndpoints()
+    .MapShipmentAssignmentEndpoints();
 
 group.MapGroup("/notifications").MapNotificationsEndpoints();
 
